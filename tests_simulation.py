@@ -2051,17 +2051,17 @@ class FullBusinessProcessTest(TestCase):
 
     # --- W13: income labels ---
 
-    def test_phase5_05_dashboard_income_label_cash(self):
-        """W13/BQ-3: dashboard income KPI is labelled as cash basis."""
+    def test_phase5_05_dashboard_income_label_verification_date(self):
+        """W13/BQ-3, R-026: dashboard income KPI names its basis, the verification date."""
         resp = self.admin_ancol_client.get(reverse("dashboard"))
         self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, "Pemasukan Bulan Ini (Kas)")
+        self.assertContains(resp, "Pemasukan (tanggal pembayaran diverifikasi)")
 
-    def test_phase11_09_report_income_label_accrual(self):
-        """W13/BQ-3: report income KPI is labelled as billing-period basis."""
+    def test_phase11_09_report_income_label_verification_date(self):
+        """W13/BQ-3, R-026: report income KPI uses the same verification-date basis."""
         resp = self.admin_ancol_client.get(reverse("finance_report"))
         self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, "Pemasukan (Periode Tagihan)")
+        self.assertContains(resp, "Pemasukan (tanggal pembayaran diverifikasi)")
 
     # ================================================================
     # PHASE 17: P0/P1 REMEDIATION — PHASE A2 (W1, W1b)

@@ -1,18 +1,19 @@
 import re
+from decimal import Decimal
 from typing import cast
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Prefetch, Sum
+from django.db.models import Prefetch
 from django.forms import ModelChoiceField
 from django.http import Http404, HttpResponseForbidden
 from django.shortcuts import redirect, render
 from django.urls import reverse
-from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from core.models import OWNER_ONLY_LOCATION_FIELDS, KostLocation, Room
 from core.scoping import NoLocation, get_scoped_or_404, location_for, scoped
+from finance import income
 from finance.models import Invoice, Payment
 from tenants.models import TenantContract
 
@@ -46,9 +47,12 @@ def admin_dashboard(request):
     selected_location_id = request.GET.get("location")  # Ambil dari URL ?location=1
 
     # --- LOGIKA FILTER UTAMA ---
+    income_location: KostLocation | None = None
+    has_location = True
     try:
         user_location = location_for(request.user)
     except NoLocation:
+        has_location = False
         invoices = invoices.none()
         rooms = rooms.none()
         location_name = "Tidak Ada Lokasi"
@@ -56,6 +60,7 @@ def admin_dashboard(request):
         if user_location is not None:
             # KONDISI 1: ADMIN BIASA (Dipaksa ke lokasinya)
             invoices = invoices.filter(contract__room__kost_location=user_location)
+            income_location = user_location
             rooms = rooms.filter(kost_location=user_location)
             location_name = user_location.name
         elif selected_location_id and selected_location_id != "":
@@ -64,6 +69,7 @@ def admin_dashboard(request):
                 location_obj = KostLocation.objects.get(id=selected_location_id)
                 invoices = invoices.filter(contract__room__kost_location=location_obj)
                 rooms = rooms.filter(kost_location=location_obj)
+                income_location = location_obj
                 location_name = f"Lokasi: {location_obj.name}"
             except KostLocation.DoesNotExist, ValueError, TypeError:
                 location_name = "Semua Lokasi (Error ID)"
@@ -75,19 +81,8 @@ def admin_dashboard(request):
     total_pending = invoices.filter(status="MENUNGGU_VERIFIKASI").count()
     total_overdue = invoices.filter(status="TELAT_BAYAR").count()
 
-    # A-06 fix: Pemasukan bulan ini berdasarkan tanggal verifikasi pembayaran,
-    # bukan billing_period_start, agar mencerminkan arus kas aktual.
-    now = timezone.now()
-    income_this_month = (
-        invoices.filter(
-            status="LUNAS",
-            payments__verified_at__month=now.month,
-            payments__verified_at__year=now.year,
-        )
-        .distinct()
-        .aggregate(Sum("total_amount"))["total_amount__sum"]
-        or 0
-    )
+    # R-026: income by payment verification date, the same basis as report and export
+    income_this_month = income.income_this_month(income_location) if has_location else Decimal("0")
 
     # --- DATA PETA VISUAL (FR-10) ---
     # C-PERF-01 fix: Prefetch untuk menghindari N+1 queries
@@ -160,6 +155,7 @@ def admin_dashboard(request):
         "total_pending": total_pending,
         "total_overdue": total_overdue,
         "income_this_month": income_this_month,
+        "income_label": income.LABEL,
         "attention_list": attention_list,
         "room_visual_data": room_visual_data,
         "all_locations": all_locations,

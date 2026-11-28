@@ -8,7 +8,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Q, Sum
+from django.db.models import Prefetch, Q, Sum
 from django.forms import ModelChoiceField
 from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import redirect, render
@@ -22,7 +22,7 @@ from core.models import KostLocation, Room
 from core.scoping import NoLocation, get_scoped_or_404, location_for, scoped
 from tenants.models import MaintenanceTicket, TenantContract
 
-from . import billing, payments
+from . import billing, income, payments
 from .forms import (
     ElectricityForm,
     MaintenanceForm,
@@ -702,72 +702,51 @@ def admin_ticket_update(request, pk):
     )
 
 
+def _report_scope(request):
+    """Return (form, year, location) for report and export, or None when the user has no location.
+
+    Staff are always held to their own location (location_for); the Owner may pick one.
+    An invalid filter falls back to the current year and all locations, the same on both pages.
+    """
+    current_year = timezone.localdate().year
+    form = ReportFilterForm(request.GET or {"year": current_year})
+    year, chosen = current_year, None
+    if form.is_valid():
+        year, chosen = int(form.cleaned_data["year"]), form.cleaned_data["kost_location"]
+    try:
+        user_loc = location_for(request.user)
+    except NoLocation:
+        return None
+    return form, year, user_loc if user_loc is not None else chosen
+
+
 @login_required(login_url="/accounts/login/")
 def finance_report(request):
     """
     Dashboard Analisis Keuangan (Multi-Chart & Filter)
     """
-    # 1. Handle Filter
-    current_year = datetime.datetime.now().year
-    form = ReportFilterForm(request.GET or {"year": current_year})
-
-    selected_year = current_year
-    selected_location = None
-
-    if form.is_valid():
-        selected_year = int(form.cleaned_data["year"])
-        selected_location = form.cleaned_data["kost_location"]
-
-    # 2. Base Query
-    invoices = Invoice.objects.filter(billing_period_start__year=selected_year, status="LUNAS")
-    costs = OperationCost.objects.filter(incurred_date__year=selected_year)
-
-    # Filter Lokasi (Logic Security + Logic Pilihan User)
-    location_label = "Semua Lokasi"
-
-    try:
-        user_loc = location_for(request.user)
-    except NoLocation:
+    scope = _report_scope(request)
+    if scope is None:
         messages.error(request, "Anda tidak memiliki akses ke laporan keuangan.")
         return redirect("dashboard")
+    form, selected_year, location = scope
+    location_label = location.name if location is not None else "Semua Lokasi"
 
-    if user_loc is not None:
-        invoices = invoices.filter(contract__room__kost_location=user_loc)
-        costs = costs.filter(kost_location=user_loc)
-        location_label = user_loc.name
-    elif selected_location:
-        # Jika Superuser memilih lokasi tertentu
-        invoices = invoices.filter(contract__room__kost_location=selected_location)
-        costs = costs.filter(kost_location=selected_location)
-        location_label = selected_location.name
-
-    # 3. Aggregasi Bulanan (Untuk Grafik Trend)
-    monthly_data = []
-    total_income = 0
-    total_expense = 0
-
-    for month in range(1, 13):
-        income = (
-            invoices.filter(billing_period_start__month=month).aggregate(Sum("total_amount"))[
-                "total_amount__sum"
-            ]
-            or 0
-        )
-        expense = (
-            costs.filter(incurred_date__month=month).aggregate(Sum("amount"))["amount__sum"] or 0
-        )
-        profit = income - expense
-
-        monthly_data.append(
-            {
-                "month_name": month_name(month),
-                "income": float(income),
-                "expense": float(expense),
-                "profit": float(profit),
-            }
-        )
-        total_income += income
-        total_expense += expense
+    # 3. Monthly totals: one grouped query each (R-026)
+    income_months = income.income_by_month(location, selected_year)
+    cost_months = income.costs_by_month(location, selected_year)
+    costs = income.costs(location, selected_year)
+    monthly_data = [
+        {
+            "month_name": month_name(month),
+            "income": float(income_months[month]),
+            "expense": float(cost_months[month]),
+            "profit": float(income_months[month] - cost_months[month]),
+        }
+        for month in range(1, 13)
+    ]
+    total_income = sum(income_months.values(), Decimal("0"))
+    total_expense = sum(cost_months.values(), Decimal("0"))
 
     # 4. Aggregasi Kategori Pengeluaran (Untuk Pie Chart)
     # Contoh: Listrik: 5jt, Air: 1jt
@@ -784,6 +763,7 @@ def finance_report(request):
     context = {
         "form": form,
         "year": selected_year,
+        "income_label": income.LABEL,
         "location_label": location_label,
         "total_income": total_income,
         "total_expense": total_expense,
@@ -804,37 +784,29 @@ def export_finance_excel(request):
     """
     Export Excel Professional (.xlsx) dengan Multiple Sheets
     """
-    # ... (Ambil logika filter yang SAMA PERSIS dengan finance_report di atas) ...
-    # Agar kode singkat, saya asumsikan variabel 'invoices' dan 'costs' sudah terfilter
-    # (Dalam praktek nyata, sebaiknya buat service function agar tidak copy-paste logic)
-
-    # --- REPEAT LOGIC FILTER (Singkat) ---
-    year = int(request.GET.get("year", datetime.datetime.now().year))
-    loc_id = request.GET.get("kost_location")
-
-    # C-PERF-02 fix: select_related untuk Excel export
-    invoices = (
-        Invoice.objects.filter(billing_period_start__year=year, status="LUNAS")
-        .select_related("contract__tenant", "contract__room")
-        .prefetch_related("payments__verified_by")
-    )
-    costs = OperationCost.objects.filter(incurred_date__year=year).select_related(
-        "kost_location", "admin"
-    )
-
-    try:
-        loc = location_for(request.user)
-    except NoLocation:
+    scope = _report_scope(request)
+    if scope is None:
         messages.error(request, "Anda tidak memiliki akses ke laporan keuangan.")
         return redirect("dashboard")
+    _, year, location = scope
 
-    if loc is not None:
-        invoices = invoices.filter(contract__room__kost_location=loc)
-        costs = costs.filter(kost_location=loc)
-    elif loc_id:
-        invoices = invoices.filter(contract__room__kost_location_id=loc_id)
-        costs = costs.filter(kost_location_id=loc_id)
-    # -------------------------------------
+    income_months = income.income_by_month(location, year)
+    cost_months = income.costs_by_month(location, year)
+    paid_in_year = (
+        income.paid_invoices(location, datetime.date(year, 1, 1), datetime.date(year + 1, 1, 1))
+        .select_related("contract__tenant", "contract__room")
+        .prefetch_related(
+            Prefetch(
+                "payments",
+                queryset=Payment.objects.filter(status="APPROVED")
+                .select_related("verified_by")
+                .order_by("verified_at"),
+                to_attr="approved",
+            )
+        )
+        .order_by("paid_at")
+    )
+    costs = income.costs(location, year).select_related("kost_location", "admin")
 
     # SETUP WORKBOOK
     wb = openpyxl.Workbook()
@@ -846,51 +818,42 @@ def export_finance_excel(request):
 
     # Header Style
     font_bold = Font(bold=True)
-    headers = ["Bulan", "Pemasukan (Periode Tagihan)", "Pengeluaran", "Profit Bersih"]
+    headers = ["Bulan", income.LABEL, "Pengeluaran", "Profit Bersih"]
     ws1.append(headers)
     for cell in ws1[1]:
         cell.font = font_bold
 
-    # Isi Data
     for month in range(1, 13):
-        income = (
-            invoices.filter(billing_period_start__month=month).aggregate(Sum("total_amount"))[
-                "total_amount__sum"
+        ws1.append(
+            [
+                month_name(month),
+                income_months[month],
+                cost_months[month],
+                income_months[month] - cost_months[month],
             ]
-            or 0
         )
-        expense = (
-            costs.filter(incurred_date__month=month).aggregate(Sum("amount"))["amount__sum"] or 0
-        )
-        profit = income - expense
-        ws1.append([month_name(month), income, expense, profit])
 
     # --- SHEET 2: DETAIL PEMASUKAN ---
     ws2 = wb.create_sheet(title="Rincian Pemasukan")
-    ws2.append(["Tanggal", "Penghuni", "Kamar", "Jumlah", "Admin Verifikasi"])
+    ws2.append(
+        ["Tanggal verifikasi", "Penghuni", "Kamar", "Jumlah", "Admin Verifikasi", "Periode tagihan"]
+    )
     for cell in ws2[1]:
         cell.font = font_bold
 
-    for inv in invoices.order_by("billing_period_start"):
-        # Ambil admin yang verifikasi pembayaran terakhir
-        approved_payments = [p for p in inv.payments.all() if p.status == "APPROVED"]
-        latest_approved = max(
-            approved_payments,
-            key=lambda p: (p.verified_at or p.uploaded_at, p.id),
-            default=None,
-        )
-        verifier = (
-            latest_approved.verified_by.username
-            if latest_approved and latest_approved.verified_by
-            else "-"
-        )
+    for inv in paid_in_year:
+        # Query-time attributes pyright cannot see: Prefetch(to_attr="approved") and the
+        # paid_at annotation from income.paid_invoices (which only returns approved invoices).
+        first = inv.approved[0]  # pyright: ignore[reportAttributeAccessIssue]
+        paid_at = inv.paid_at  # pyright: ignore[reportAttributeAccessIssue]
         ws2.append(
             [
-                inv.billing_period_start,
+                timezone.localtime(paid_at).date(),
                 inv.contract.tenant.full_name,
                 inv.contract.room.room_number,
                 inv.total_amount,
-                verifier,
+                first.verified_by.username if first.verified_by else "-",
+                inv.billing_period_start,
             ]
         )
 
