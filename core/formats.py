@@ -40,3 +40,11 @@ def rupiah(value: Decimal | int | float | str | None) -> str:
     if whole < 0:
         return f"{_MINUS}Rp {grouped}"
     return f"Rp {grouped}"
+
+
+def format_wa(phone: object) -> str:
+    """Convert an Indonesian phone number to wa.me form (08xxx -> 628xxx); '' when empty."""
+    digits = "".join(c for c in str(phone) if c.isdigit())
+    if digits.startswith("0"):
+        return "62" + digits[1:]
+    return digits

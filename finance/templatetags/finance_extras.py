@@ -3,6 +3,7 @@ from typing import Any
 
 from django import template
 
+from core.formats import format_wa as core_format_wa
 from core.formats import rupiah as format_rupiah
 
 register = template.Library()
@@ -26,7 +27,4 @@ def sub(value: Any, arg: Any) -> int:
 @register.filter
 def format_wa(phone: Any) -> str:
     """D-WA-01: Convert Indonesian phone numbers to wa.me format (08xxx -> 628xxx)."""
-    digits = "".join(c for c in str(phone) if c.isdigit())
-    if digits.startswith("0"):
-        return "62" + digits[1:]
-    return digits
+    return core_format_wa(phone)

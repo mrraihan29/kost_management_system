@@ -11,10 +11,16 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from core import queue
 from core.models import OWNER_ONLY_LOCATION_FIELDS, KostLocation, Room
-from core.scoping import NoLocation, get_scoped_or_404, location_for, scoped
+from core.scoping import (
+    NoLocation,
+    effective_location,
+    get_scoped_or_404,
+    location_for,
+    scoped,
+)
 from finance import income
-from finance.models import Invoice, Payment
 from tenants.models import TenantContract
 
 from .forms import KostLocationForm, KostLocationOwnerForm, RoomForm, audit_location_setting_changes
@@ -32,134 +38,42 @@ def home(request):
     return render(request, "home.html")
 
 
-# --- VIEW 2: DASHBOARD ADMIN ---
+# --- VIEW 2: STAFF HOME ---
 @login_required(login_url="/accounts/login/")
 def admin_dashboard(request):
-    """
-    Dashboard Utama (Dengan Filter Superuser & Peta Visual)
-    """
-    # Base Query
-    invoices = Invoice.objects.all()
-    rooms = Room.objects.all().order_by("room_number")
+    """Staff home: next task, work queue and every room as a plate (R-028).
 
-    # Data untuk Dropdown Filter (Hanya Superuser butuh ini)
-    all_locations = KostLocation.objects.all() if request.user.is_superuser else None
-    selected_location_id = request.GET.get("location")  # Ambil dari URL ?location=1
-
-    # --- LOGIKA FILTER UTAMA ---
-    income_location: KostLocation | None = None
-    has_location = True
+    The Owner sees all locations, or one picked with ?location=, until the Owner home lands.
+    """
+    picked: KostLocation | None = None
+    if request.user.is_superuser:
+        try:
+            picked = KostLocation.objects.filter(pk=int(request.GET.get("location", ""))).first()
+        except ValueError:
+            picked = None
     try:
-        user_location = location_for(request.user)
+        income_location = effective_location(request.user, picked)
     except NoLocation:
-        has_location = False
-        invoices = invoices.none()
-        rooms = rooms.none()
-        location_name = "Tidak Ada Lokasi"
+        has_location, income_location = False, None
     else:
-        if user_location is not None:
-            # KONDISI 1: ADMIN BIASA (Dipaksa ke lokasinya)
-            invoices = invoices.filter(contract__room__kost_location=user_location)
-            income_location = user_location
-            rooms = rooms.filter(kost_location=user_location)
-            location_name = user_location.name
-        elif selected_location_id and selected_location_id != "":
-            # KONDISI 2: SUPERUSER MEMILIH lokasi tertentu
-            try:
-                location_obj = KostLocation.objects.get(id=selected_location_id)
-                invoices = invoices.filter(contract__room__kost_location=location_obj)
-                rooms = rooms.filter(kost_location=location_obj)
-                income_location = location_obj
-                location_name = f"Lokasi: {location_obj.name}"
-            except KostLocation.DoesNotExist, ValueError, TypeError:
-                location_name = "Semua Lokasi (Error ID)"
-        else:
-            # Default Superuser: Lihat Semua
-            location_name = "Semua Lokasi (Global)"
+        has_location = True
 
-    # --- HITUNG KPI (Otomatis menyesuaikan filter di atas) ---
-    total_pending = invoices.filter(status="MENUNGGU_VERIFIKASI").count()
-    total_overdue = invoices.filter(status="TELAT_BAYAR").count()
-
-    # R-026: income by payment verification date, the same basis as report and export
-    income_this_month = income.income_this_month(income_location) if has_location else Decimal("0")
-
-    # --- DATA PETA VISUAL (FR-10) ---
-    # C-PERF-01 fix: Prefetch untuk menghindari N+1 queries
-    rooms = rooms.select_related("kost_location").prefetch_related(
-        Prefetch(
-            "contracts",
-            queryset=TenantContract.objects.filter(is_active=True)
-            .select_related("tenant")
-            .prefetch_related(Prefetch("invoices", queryset=Invoice.objects.order_by("-due_date"))),
-        )
-    )
-
-    room_visual_data = []
-    for room in rooms:
-        active_contract = room.contracts.all().first()  # Sudah di-prefetch, tidak query lagi
-        status_code = "KOSONG"
-        color_class = "bg-light text-muted border"
-        tenant_name = "Kosong"
-
-        if active_contract:
-            tenant_name = active_contract.tenant.full_name
-            last_invoice = active_contract.invoices.all().first()  # Sudah di-prefetch
-            if last_invoice:
-                if last_invoice.status == "LUNAS":
-                    status_code = "LUNAS"
-                    color_class = "bg-success text-white"
-                elif last_invoice.status == "TELAT_BAYAR":
-                    status_code = "TELAT"
-                    color_class = "bg-danger text-white"
-                elif last_invoice.status == "MENUNGGU_VERIFIKASI":
-                    status_code = "PROSES"
-                    color_class = "bg-warning text-dark"
-                else:
-                    status_code = "TAGIHAN"
-                    color_class = "bg-white border border-secondary text-dark"
-            else:
-                status_code = "AMAN"
-                color_class = "bg-success text-white"
-
-        room_visual_data.append(
-            {
-                "number": room.room_number,
-                "tenant": tenant_name,
-                "status": status_code,
-                "color": color_class,
-            }
-        )
-
-    # --- TABEL PERHATIAN ---
-    attention_list = (
-        invoices.filter(status__in=["MENUNGGU_VERIFIKASI", "TELAT_BAYAR"])
-        .select_related("contract__tenant", "contract__room__kost_location")
-        .prefetch_related(
-            Prefetch(
-                "payments",
-                queryset=Payment.objects.filter(status="PENDING"),
-                to_attr="pending_payments",
-            )
-        )
-        .order_by("status", "due_date")
-    )
-
-    try:
-        selected_loc_int = int(selected_location_id) if selected_location_id else None
-    except ValueError, TypeError:
-        selected_loc_int = None
-
+    tasks, plates = queue.staff_home(request.user, picked)
     context = {
-        "location_name": location_name,
-        "total_pending": total_pending,
-        "total_overdue": total_overdue,
-        "income_this_month": income_this_month,
+        "next_task": tasks[0] if tasks else None,
+        "tasks": tasks[1:],
+        "empty_queue": queue.EMPTY_QUEUE,
+        "plates": plates,
+        "legend": queue.legend(plates),
+        "occupied": sum(1 for p in plates if p.state != "empty"),
+        "income_this_month": (
+            income.income_this_month(income_location) if has_location else Decimal("0")
+        ),
         "income_label": income.LABEL,
-        "attention_list": attention_list,
-        "room_visual_data": room_visual_data,
-        "all_locations": all_locations,
-        "selected_location_id": selected_loc_int,
+        "all_locations": KostLocation.objects.order_by("name")
+        if request.user.is_superuser
+        else None,
+        "picked": picked,
     }
     return render(request, "core/dashboard.html", context)
 

@@ -36,6 +36,15 @@ def location_for(user: AbstractBaseUser | AnonymousUser) -> KostLocation | None:
     return location
 
 
+def effective_location(
+    user: AbstractBaseUser | AnonymousUser, picked: KostLocation | None
+) -> KostLocation | None:
+    """Staff: their own location (a picked one is ignored). Owner: the picked one, or None
+    for all locations. Raises NoLocation like location_for."""
+    own = location_for(user)
+    return own if own is not None else picked
+
+
 def scoped[T: models.Model](
     qs: QuerySet[T], user: AbstractBaseUser | AnonymousUser, path: str
 ) -> QuerySet[T]:

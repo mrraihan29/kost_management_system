@@ -242,17 +242,20 @@ def tenant_open_invoices(contract: TenantContract) -> list[OpenInvoice]:
     return cards
 
 
-def invoices_needing_meter(location: KostLocation) -> QuerySet[Invoice]:
-    """Return unpaid/late invoices at `location` waiting for an electricity meter reading (R-015)."""
-    if not location.bills_electricity:
-        return Invoice.objects.none()
-    return (
-        Invoice.objects.filter(
-            contract__room__kost_location=location,
-            contract__room__is_token_electricity=False,
-            status__in=("BELUM_LUNAS", "TELAT_BAYAR"),
-            electricity_reading__isnull=True,
-        )
-        .select_related("contract__tenant", "contract__room")
-        .order_by("due_date", "contract__room__room_number")
+def invoices_needing_meter(location: KostLocation | None) -> QuerySet[Invoice]:
+    """Return unpaid/late invoices waiting for an electricity meter reading (R-015).
+
+    `location` None means every location; only locations that bill electricity count.
+    Not scoped to a user: callers apply core.scoping before showing the result.
+    """
+    qs = Invoice.objects.filter(
+        contract__room__kost_location__bills_electricity=True,
+        contract__room__is_token_electricity=False,
+        status__in=("BELUM_LUNAS", "TELAT_BAYAR"),
+        electricity_reading__isnull=True,
+    )
+    if location is not None:
+        qs = qs.filter(contract__room__kost_location=location)
+    return qs.select_related("contract__tenant", "contract__room").order_by(
+        "due_date", "contract__room__room_number"
     )
