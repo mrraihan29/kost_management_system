@@ -158,7 +158,7 @@ class PostgresConcurrencyTests(TransactionTestCase):
         """Payment.save seam: signal + hold the winner's txn after locks are taken.
 
         verify_payment saves the locked payment INSIDE its atomic block (after both
-        row locks), and public_payment_step2 inserts the payment after its invoice
+        row locks), and tenant_upload_proof inserts the payment after its invoice
         lock — both precede commit, so this seam always fires while locks are held.
         """
         real_save = Payment.save
@@ -383,7 +383,7 @@ class PostgresConcurrencyTests(TransactionTestCase):
         def upload():
             loser_ident["id"] = threading.get_ident()
             return self._public_client().post(
-                reverse("public_payment_step2"),
+                reverse("tenant_upload_proof", args=[invoice.pk]),
                 {"payment_proof_file": _image_buffer("pg_pg3a.jpg")},
                 format="multipart",
             )
@@ -431,7 +431,7 @@ class PostgresConcurrencyTests(TransactionTestCase):
         def upload_first():
             slow_ident["id"] = threading.get_ident()
             return self._public_client().post(
-                reverse("public_payment_step2"),
+                reverse("tenant_upload_proof", args=[invoice.pk]),
                 {"payment_proof_file": _image_buffer("pg_pg3b_first.jpg")},
                 format="multipart",
             )
@@ -439,7 +439,7 @@ class PostgresConcurrencyTests(TransactionTestCase):
         def upload_second():
             loser_ident["id"] = threading.get_ident()
             return self._public_client().post(
-                reverse("public_payment_step2"),
+                reverse("tenant_upload_proof", args=[invoice.pk]),
                 {"payment_proof_file": _image_buffer("pg_pg3b_second.jpg")},
                 format="multipart",
             )
@@ -458,7 +458,7 @@ class PostgresConcurrencyTests(TransactionTestCase):
             loser.join(timeout=30)
 
         self._assert_clean(results, "first", "second")
-        self.assertEqual(results["first"].status_code, 200)  # success page
+        self.assertEqual(results["first"].status_code, 302)  # back to the Tenant home
         self.assertEqual(results["second"].status_code, 302)  # refused under lock
         self.assertTrue(guard_errors, "losing upload never hit the in-lock re-check")
         self.assertIn(loser_ident["id"], [ident for ident, _ in guard_errors])
@@ -527,7 +527,7 @@ class PostgresConcurrencyTests(TransactionTestCase):
         def upload(barrier=barrier2, contract=contract):
             barrier.wait(timeout=10)
             return self._public_client(contract).post(
-                reverse("public_payment_step2"),
+                reverse("tenant_upload_proof", args=[invoice.pk]),
                 {"payment_proof_file": _image_buffer("pg_pg4.jpg")},
                 format="multipart",
             )

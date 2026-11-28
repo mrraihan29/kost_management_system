@@ -19,7 +19,7 @@ One word per concept. Code, docs and tickets use the English term; the UI uses t
 | Token room | Kamar token | A room on prepaid PLN tokens; no meter reading, no electricity on the invoice. |
 | Proof | Bukti transfer | The image a Tenant uploads to show a bank transfer for one invoice (`Payment`). |
 | Verification | Verifikasi | Staff approving or rejecting a proof. Rejection needs a reason the Tenant sees. |
-| Invoice status | Status | `BELUM_LUNAS` (Belum dibayar), `MENUNGGU_VERIFIKASI` (Menunggu), `LUNAS` (Lunas), `TELAT_BAYAR` (Telat). |
+| Invoice status | Status | `BELUM_LUNAS` (Belum dibayar), `MENUNGGU_VERIFIKASI` (Menunggu; the Tenant portal says "Menunggu diperiksa"), `LUNAS` (Lunas), `TELAT_BAYAR` (Telat). |
 | Late | Telat | An unpaid invoice past its due date. No fee is added. |
 | Work queue | Perlu dikerjakan | The Staff list of proofs to verify, meter readings missing, late invoices and new damage reports. |
 | Damage report | Laporan kerusakan | A Tenant's report of a problem in the room (`MaintenanceTicket`). |

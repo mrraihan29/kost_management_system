@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% load finance_extras %}
+
+{% block title %}Tagihan Anda{% endblock %}
+{% block legacy_styles %}{% endblock %}
+{% block legacy_scripts %}{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-xl pb-10">
+  <header class="sign-plate flex items-center gap-4 rounded-surface bg-enamel p-4 text-white">
+    {% include "partials/plate.html" with number=contract.room.room_number state="unpaid" extra_class="!w-16 !text-3xl" %}
+    <div class="min-w-0 flex-1">
+      <p class="text-sm text-white/85">{{ location.name }}, kamar {{ contract.room.room_number }}</p>
+      <h1 class="break-words text-2xl font-extrabold leading-tight">Halo, {{ contract.tenant.full_name }}</h1>
+    </div>
+    <a href="{% url 'public_logout' %}" class="inline-flex min-h-11 items-center self-start rounded-lg px-3 text-sm font-semibold text-white/90 underline underline-offset-4 hover:text-white">Keluar</a>
+  </header>
+
+  {% if open_invoices %}
+    <p class="mt-6 text-lg font-bold text-ink">Anda punya {{ open_invoices|length }} tagihan belum lunas</p>
+    <p class="text-ink-soft">Bayar dari yang paling lama. Setiap tagihan diunggah buktinya sendiri.</p>
+  {% else %}
+    <p class="mt-6 text-lg font-bold text-ink">Tidak ada tagihan yang perlu dibayar</p>
+    <p class="text-ink-soft">Tagihan berikutnya muncul di sini saat diterbitkan.</p>
+  {% endif %}
+
+  {% for card in open_invoices %}
+  {% with inv=card.invoice %}
+  {% with month=inv.billing_period_start|date:"F" abbr=inv.billing_period_start|date:"b"|upper pk_s=inv.pk|stringformat:"s" %}
+  <article class="mt-4 overflow-hidden rounded-surface bg-white shadow-surface" aria-labelledby="inv-{{ inv.pk }}">
+    <div class="flex items-start gap-3 p-4">
+      {% if inv.status == "TELAT_BAYAR" %}
+        {% include "partials/plate.html" with number=abbr state="late" size="sm" extra_class="!w-12 !text-[13px]" label_override=month|add:", telat" %}
+      {% elif inv.status == "MENUNGGU_VERIFIKASI" %}
+        {% include "partials/plate.html" with number=abbr state="wait" size="sm" extra_class="!w-12 !text-[13px]" label_override=month|add:", menunggu diperiksa" %}
+      {% else %}
+        {% include "partials/plate.html" with number=abbr state="unpaid" size="sm" extra_class="!w-12 !text-[13px]" label_override=month|add:", belum dibayar" %}
+      {% endif %}
+      <div class="min-w-0 flex-1">
+        <h2 id="inv-{{ inv.pk }}" class="font-bold text-ink">Tagihan {{ inv.billing_period_start|date:"F Y" }}</h2>
+        {% if inv.status == "TELAT_BAYAR" %}
+          <p class="text-sm font-semibold text-late">Telat, jatuh tempo {{ inv.due_date|date:"j F" }}</p>
+        {% elif inv.status == "MENUNGGU_VERIFIKASI" %}
+          <p class="text-sm font-semibold text-ink">Menunggu diperiksa</p>
+        {% else %}
+          <p class="text-sm text-ink-soft">Belum dibayar, jatuh tempo {{ inv.due_date|date:"j F" }}</p>
+        {% endif %}
+      </div>
+      <p class="shrink-0 text-right text-lg font-extrabold tabular-nums text-ink sm:text-xl">{{ inv.total_amount|rupiah }}</p>
+    </div>
+
+    {% if card.rejected_payment %}
+    <div class="mx-4 rounded-control bg-late-wash p-3 text-sm">
+      <p class="font-bold text-late-heading">Bukti {{ card.rejected_payment.uploaded_at|date:"j F" }} ditolak</p>
+      <p class="mt-0.5 text-late-body">Alasan dari staff: {{ card.rejected_payment.rejection_note }}</p>
+    </div>
+    {% endif %}
+
+    <dl class="mx-4 mt-3 grid grid-cols-[1fr_auto] gap-y-1.5 border-t border-dashed border-rule pt-3 text-sm tabular-nums {% if inv.status == 'MENUNGGU_VERIFIKASI' %}mb-4{% endif %}">
+      <dt class="text-ink-soft">Sewa kamar</dt><dd class="text-ink">{{ inv.base_rent_amount|rupiah }}</dd>
+      {% if inv.electricity_bill_amount %}
+      <dt class="text-ink-soft">Listrik</dt><dd class="text-ink">{{ inv.electricity_bill_amount|rupiah }}</dd>
+      {% endif %}
+    </dl>
+
+    {% if inv.status != "MENUNGGU_VERIFIKASI" %}
+    <form method="post" action="{% url 'tenant_upload_proof' inv.pk %}" enctype="multipart/form-data" class="m-4" data-autosubmit>
+      {% csrf_token %}
+      {% with input_id="proof-"|add:pk_s label="Unggah bukti transfer "|add:month %}
+        {% if forloop.first %}
+          {% include "partials/upload_target.html" with id=input_id name="payment_proof_file" label=label variant="primary" error=card.upload_error %}
+        {% else %}
+          {% include "partials/upload_target.html" with id=input_id name="payment_proof_file" label=label variant="secondary" error=card.upload_error %}
+        {% endif %}
+      {% endwith %}
+      <noscript><button type="submit" class="mt-2 min-h-11 w-full rounded-control font-bold text-enamel underline underline-offset-4">Kirim bukti</button></noscript>
+    </form>
+    {% endif %}
+  </article>
+  {% endwith %}
+  {% endwith %}
+  {% endfor %}
+
+  <section class="mt-6 rounded-surface border-2 border-enamel bg-white p-4" aria-labelledby="bank">
+    <h2 id="bank" class="font-bold text-ink">Transfer ke rekening ini</h2>
+    {% if location.bank_account_number %}
+      <dl class="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+        <dt class="text-ink-soft">Bank</dt><dd class="font-semibold text-ink">{{ location.bank_name|default:"-" }}</dd>
+        <dt class="text-ink-soft">Atas nama</dt><dd class="font-semibold text-ink">{{ location.bank_account_holder|default:"-" }}</dd>
+      </dl>
+      <div class="mt-3 flex items-center justify-between gap-3 rounded-control bg-porcelain px-4 py-3">
+        <p id="bank-number" class="select-all text-2xl font-extrabold tracking-wide tabular-nums text-ink">{{ location.bank_account_number }}</p>
+        <button type="button" data-copy="bank-number" class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-sm font-bold text-enamel hover:bg-white">
+          <svg class="h-5 w-5" aria-hidden="true"><use href="#i-copy"/></svg><span aria-live="polite">Salin</span>
+        </button>
+      </div>
+    {% else %}
+      <p class="mt-2 text-base text-ink">Hubungi staff untuk nomor rekening.</p>
+    {% endif %}
+    <p class="mt-3 text-sm text-ink-soft">Transfer tepat sesuai nominal tagihan. Unggah foto atau tangkapan layar bukti transfer, JPG atau PNG, maksimal 5 MB.</p>
+  </section>
+
+  <section class="mt-8" aria-labelledby="hist">
+    <div class="flex items-baseline justify-between">
+      <h2 id="hist" class="font-bold text-ink">Sudah lunas</h2>
+      <a href="{% url 'public_payment_history' %}" class="inline-flex min-h-11 items-center text-sm font-semibold text-enamel underline underline-offset-4">Semua riwayat</a>
+    </div>
+    {% if paid_invoices %}
+    <ul class="mt-2 divide-y divide-rule border-y border-rule">
+      {% for inv in paid_invoices %}
+      <li class="flex items-center gap-3 py-3">
+        {% with abbr=inv.billing_period_start|date:"b"|upper month=inv.billing_period_start|date:"F" %}{% include "partials/plate.html" with number=abbr state="paid" size="sm" extra_class="!w-11 !text-xs" label_override=month|add:", lunas" %}{% endwith %}
+        <p class="text-ink">{{ inv.billing_period_start|date:"F Y" }}</p>
+        <p class="ml-auto text-sm tabular-nums text-ink-soft">{{ inv.total_amount|rupiah }}</p>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+      <p class="mt-2 text-sm text-ink-soft">Belum ada tagihan lunas.</p>
+    {% endif %}
+  </section>
+
+  <a href="{% url 'public_report_create' %}" class="mt-6 flex min-h-12 items-center justify-between rounded-control bg-white px-4 font-semibold text-ink shadow-surface">
+    Lapor kerusakan
+    <span class="text-sm font-normal text-ink-soft">{% if open_ticket_count %}{{ open_ticket_count }} sedang diproses{% else %}Tidak ada laporan aktif{% endif %}</span>
+  </a>
+
+  <p class="mt-8 text-xs leading-relaxed text-ink-soft">
+    Privasi: EKM menyimpan nama, nomor HP, kontak darurat, dan foto KTP Anda untuk menjalankan kontrak sewa. Foto KTP dihapus 30 hari setelah Anda keluar; data tagihan disimpan 5 tahun untuk pembukuan. Minta perbaikan atau penghapusan data lewat staff kost.
+  </p>
+</div>
+
+<script>
+  document.querySelectorAll("[data-autosubmit] input[type=file]").forEach(function (input) {
+    input.addEventListener("change", function () { if (input.files.length) input.form.submit(); });
+  });
+  document.querySelectorAll("[data-copy]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var text = document.getElementById(btn.dataset.copy).textContent.replace(/\s/g, "");
+      if (!navigator.clipboard) return;
+      navigator.clipboard.writeText(text).then(
+        function () { btn.lastElementChild.textContent = "Tersalin"; },
+        function () { btn.lastElementChild.textContent = "Salin manual"; }
+      );
+    });
+  });
+</script>
+{% endblock %}

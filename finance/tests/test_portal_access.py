@@ -159,7 +159,7 @@ class TestPortalViewsCheckoutRevocation:
     def test_checked_out_contract_clears_session_and_redirects_to_pin(self) -> None:
         pin_url = reverse("public_payment_step1")
         portal_urls = [
-            reverse("public_payment_step2"),
+            reverse("tenant_home"),
             reverse("public_payment_history"),
             reverse("public_report_create"),
             reverse("public_report_list"),

@@ -1,81 +1,40 @@
-{% extends 'base.html' %}
-{% load static %}
+{% extends "base.html" %}
 {% load finance_extras %}
 
 {% block title %}Riwayat Pembayaran{% endblock %}
+{% block legacy_styles %}{% endblock %}
+{% block legacy_scripts %}{% endblock %}
 
 {% block content %}
-<div class="container py-5">
-    <div class="row justify-content-center">
-        <div class="col-md-10 col-lg-8">
-            
-            <!-- Header -->
-            <div class="d-flex justify-content-between align-items-center mb-4">
-                <div>
-                    <h2 class="brand-font mb-0" style="color: var(--color-primary);">Riwayat Pembayaran</h2>
-                    <p class="text-muted small mb-0">{{ contract.tenant.full_name }} - {{ contract.room.room_number }}</p>
-                </div>
-                <a href="{% url 'public_payment_step2' %}" class="btn btn-ink-outline btn-sm">
-                    <i class="fas fa-arrow-left me-1"></i> Kembali
-                </a>
-            </div>
-
-            <!-- Kartu Tabel -->
-            <div class="card-paper overflow-hidden">
-                <div class="table-responsive">
-                    <table class="table align-middle mb-0 table-hover">
-                        <thead style="background-color: var(--color-primary-light);">
-                            <tr>
-                                <th class="ps-4 py-3 small fw-bold text-uppercase" style="color: var(--color-primary);">Bulan</th>
-                                <th class="py-3 small fw-bold text-uppercase" style="color: var(--color-primary);">Jumlah</th>
-                                <th class="py-3 small fw-bold text-uppercase" style="color: var(--color-primary);">Jatuh Tempo</th>
-                                <th class="pe-4 py-3 small fw-bold text-uppercase text-end" style="color: var(--color-primary);">Status</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for inv in invoices %}
-                            <tr style="border-bottom: 1px solid var(--color-border);">
-                                <td class="ps-4 fw-bold text-dark">
-                                    {{ inv.billing_period_start|date:"F Y" }}
-                                </td>
-                                <td>
-                                    {{ inv.total_amount|rupiah }}
-                                </td>
-                                <td class="small text-muted">
-                                    {{ inv.due_date|date:"j F Y" }}
-                                </td>
-                                <td class="pe-4 text-end">
-                                    {% if inv.status == 'LUNAS' %}
-                                        <span class="badge-pill badge-success"><i class="fas fa-check me-1"></i> Lunas</span>
-                                    {% elif inv.status == 'MENUNGGU_VERIFIKASI' %}
-                                        <span class="badge-pill badge-warning">Diproses</span>
-                                    {% elif inv.status == 'TELAT_BAYAR' %}
-                                        <span class="badge-pill badge-danger">Telat</span>
-                                        {% with last_payment=inv.payments.last %}
-                                            {% if last_payment and last_payment.rejection_note %}
-                                                <div class="text-danger small mt-1">
-                                                    <i class="fas fa-info-circle me-1"></i>{{ last_payment.rejection_note }}
-                                                </div>
-                                            {% endif %}
-                                        {% endwith %}
-                                    {% else %}
-                                        <span class="badge bg-light text-dark border">Belum</span>
-                                    {% endif %}
-                                </td>
-                            </tr>
-                            {% empty %}
-                            <tr>
-                                <td colspan="4" class="text-center py-5 text-muted">
-                                    Belum ada riwayat tagihan.
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-        </div>
+{% url 'tenant_home' as home_url %}
+<div class="mx-auto max-w-xl pb-10">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-bold leading-tight text-ink">Riwayat tagihan</h1>
+      <p class="mt-0.5 text-sm text-ink-soft">{{ contract.tenant.full_name }} · Kamar {{ contract.room.room_number }}</p>
     </div>
+    {% include "partials/button.html" with label="Kembali" variant="secondary" href=home_url %}
+  </div>
+
+  <ul class="mt-6 divide-y divide-rule rounded-surface bg-white px-4 shadow-surface">
+    {% for inv in invoices %}
+    <li class="flex items-center gap-3 py-3">
+      <div class="min-w-0 flex-1">
+        <p class="font-semibold text-ink">{{ inv.billing_period_start|date:"F Y" }}</p>
+        <p class="text-sm text-ink-soft">Jatuh tempo {{ inv.due_date|date:"j F Y" }}</p>
+      </div>
+      <div class="text-right">
+        <p class="tabular-nums text-ink">{{ inv.total_amount|rupiah }}</p>
+        <p class="text-sm font-semibold {% if inv.status == 'LUNAS' %}text-paid{% elif inv.status == 'TELAT_BAYAR' %}text-late{% else %}text-ink-soft{% endif %}">
+          {% if inv.status == 'MENUNGGU_VERIFIKASI' %}Menunggu diperiksa{% else %}{{ inv.get_status_display }}{% endif %}
+        </p>
+      </div>
+    </li>
+    {% empty %}
+    <li class="py-6 text-center text-ink-soft">Belum ada riwayat tagihan.</li>
+    {% endfor %}
+  </ul>
+
+  {% include "finance/_portal_pager.html" %}
 </div>
 {% endblock %}

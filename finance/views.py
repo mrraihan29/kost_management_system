@@ -90,10 +90,7 @@ def public_payment_step1(request):
                 f"Tenant: {contract.tenant.full_name}, Room: {contract.room.room_number}",
             )
 
-            messages.success(
-                request, f"Halo, {contract.tenant.full_name}! Silakan upload bukti bayar."
-            )
-            return redirect("public_payment_step2")
+            return redirect("tenant_home")
 
     else:
         form = PinValidationForm()
@@ -101,53 +98,64 @@ def public_payment_step1(request):
     return render(request, "finance/step1_pin.html", {"form": form})
 
 
-def public_payment_step2(request):
-    """
-    Langkah 2: Halaman Upload File
-    """
-    # Cek apakah user punya "tiket" di sakunya (Session)
+OPEN_TICKET_STATUSES = ("PENDING", "PROSES")
+
+
+def tenant_home(request):
+    """Tenant home after the PIN: every unpaid invoice with its own upload (R-018, R-022)."""
     contract = portal_contract(request)
     if contract is None:
         messages.error(request, "Sesi habis. Silakan masukkan PIN ulang.")
         return redirect("public_payment_step1")
-    active_invoice = (
-        billing.tenant_visible_invoices(contract)
-        .exclude(status__in=["LUNAS", "MENUNGGU_VERIFIKASI"])
-        .order_by("-billing_period_start")
-        .first()
-    )
+    return _render_tenant_home(request, contract)
 
-    if request.method == "POST":
-        form = PaymentUploadForm(request.POST, request.FILES)
-        if form.is_valid():
-            if active_invoice is None:
-                messages.error(request, payments.NOT_PAYABLE)
-                return redirect("public_payment_step2")
-            try:
-                payments.submit_proof(
-                    contract, active_invoice, form.cleaned_data["payment_proof_file"]
-                )
-            except ValidationError as exc:
-                messages.error(request, exc.messages[0])
-                return redirect("public_payment_step2")
 
-            # Hapus sesi (Selesai)
-            request.session.pop(SESSION_CONTRACT_KEY, None)
+@require_POST
+def tenant_upload_proof(request, invoice_id):
+    """Attach a proof to one invoice and return to the Tenant home (R-022)."""
+    contract = portal_contract(request)
+    if contract is None:
+        messages.error(request, "Sesi habis. Silakan masukkan PIN ulang.")
+        return redirect("public_payment_step1")
 
-            return render(request, "finance/success.html")
+    invoice = billing.tenant_visible_invoices(contract).filter(pk=invoice_id).first()
+    if invoice is None:
+        messages.error(request, payments.NOT_PAYABLE)
+        return redirect("tenant_home")
+
+    form = PaymentUploadForm(request.POST, request.FILES)
+    if not form.is_valid():
+        error = (form.errors.get("payment_proof_file") or [PaymentUploadForm.RULE])[0]
+        return _render_tenant_home(
+            request, contract, error_invoice_id=invoice.pk, error=str(error), status=400
+        )
+    try:
+        payments.submit_proof(contract, invoice, form.cleaned_data["payment_proof_file"])
+    except ValidationError as exc:
+        messages.error(request, exc.messages[0])
     else:
-        form = PaymentUploadForm()
+        messages.success(request, "Bukti diterima, menunggu diperiksa.")
+    return redirect("tenant_home")
 
+
+def _render_tenant_home(request, contract, *, error_invoice_id=None, error="", status=200):
+    open_invoices = billing.tenant_open_invoices(contract)
+    for card in open_invoices:
+        if card.invoice.pk == error_invoice_id:
+            card.upload_error = error
     context = {
-        "form": form,
-        "tenant_name": contract.tenant.full_name,
-        "room_info": str(contract.room),
-        "invoice": active_invoice,
-        "pending_invoice": Invoice.objects.filter(contract=contract, status="MENUNGGU_VERIFIKASI")
-        .order_by("-billing_period_start")
-        .first(),
+        "contract": contract,
+        "location": contract.room.kost_location,
+        "open_invoices": open_invoices,
+        "paid_invoices": billing.tenant_visible_invoices(contract)
+        .filter(status="LUNAS")
+        .order_by("-billing_period_start")[:3],
+        "open_ticket_count": MaintenanceTicket.objects.filter(
+            contract=contract, status__in=OPEN_TICKET_STATUSES
+        ).count(),
+        "hide_sidebar": True,
     }
-    return render(request, "finance/step2_upload.html", context)
+    return render(request, "finance/tenant_home.html", context, status=status)
 
 
 def public_payment_history(request):

@@ -70,20 +70,36 @@ class PinValidationForm(forms.Form):
     )
 
 
+PROOF_RULE = "Unggah foto JPG atau PNG, maksimal 5 MB."
+
+
 class PaymentUploadForm(forms.ModelForm):
-    """
-    Formulir Langkah 2: Upload Bukti
-    """
+    """Transfer proof upload for one invoice: JPEG or PNG content, at most 5 MB (EKM-28)."""
+
+    RULE = PROOF_RULE
 
     class Meta:
         model = Payment
         fields = ["payment_proof_file"]
-        widgets = {"payment_proof_file": forms.FileInput(attrs={"class": "form-control"})}
+        error_messages = {
+            "payment_proof_file": {
+                "required": PROOF_RULE,
+                "invalid_image": PROOF_RULE,
+                "invalid_extension": PROOF_RULE,
+            }
+        }
 
     def clean_payment_proof_file(self):
         f = self.cleaned_data.get("payment_proof_file")
-        if f:
-            validate_image_file(f)
+        ext = f.name.rsplit(".", 1)[-1].lower() if f and "." in f.name else ""
+        # ImageField has opened the file with Pillow; trust the content, not just the name
+        kind = getattr(getattr(f, "image", None), "format", None)
+        if f and (
+            ext not in ("jpg", "jpeg", "png")
+            or kind not in ("JPEG", "PNG")
+            or f.size > MAX_UPLOAD_SIZE
+        ):
+            raise ValidationError(self.RULE)
         return f
 
 

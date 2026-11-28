@@ -4,7 +4,12 @@ from . import views
 
 urlpatterns = [
     path("bayar/", views.public_payment_step1, name="public_payment_step1"),
-    path("bayar/upload/", views.public_payment_step2, name="public_payment_step2"),
+    path("bayar/tagihan/", views.tenant_home, name="tenant_home"),
+    path(
+        "bayar/tagihan/<int:invoice_id>/unggah/",
+        views.tenant_upload_proof,
+        name="tenant_upload_proof",
+    ),
     path("bayar/riwayat/", views.public_payment_history, name="public_payment_history"),
     path("bayar/keluar/", views.public_logout, name="public_logout"),
     path("verify/<int:payment_id>/<str:action>/", views.verify_payment, name="verify_payment"),

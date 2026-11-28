@@ -11,13 +11,15 @@ from django.db import IntegrityError, transaction
 from django.db.models import QuerySet
 
 from core.models import KostLocation, Room
-from finance.models import Invoice
+from finance.models import Invoice, Payment
 from tenants.models import TenantContract
 
 LOOKAHEAD_DAYS = 7
 DUE_OFFSET_DAYS = 10
 SIMULTANEOUS_DUE_DAY = 11
 PRORATION_ROUNDING_UNIT = Decimal("1000")
+
+UNPAID_INVOICE_STATUSES: tuple[str, ...] = ("BELUM_LUNAS", "TELAT_BAYAR", "MENUNGGU_VERIFIKASI")
 
 security_logger = logging.getLogger("security")
 
@@ -210,6 +212,34 @@ def tenant_visible_invoices(contract: TenantContract) -> QuerySet[Invoice]:
     if room_requires_meter(contract.room):
         return qs.filter(electricity_reading__isnull=False)
     return qs
+
+
+@dataclass(slots=True)
+class OpenInvoice:
+    """An unpaid invoice on the Tenant home with its latest rejected proof, if any."""
+
+    invoice: Invoice
+    rejected_payment: Payment | None
+    upload_error: str = ""
+
+
+def tenant_open_invoices(contract: TenantContract) -> list[OpenInvoice]:
+    """Return the Tenant's visible unpaid invoices, oldest first (R-022).
+
+    `rejected_payment` is set when the newest proof was rejected, so the reason can show (R-017).
+    """
+    invoices = (
+        tenant_visible_invoices(contract)
+        .filter(status__in=UNPAID_INVOICE_STATUSES)
+        .prefetch_related("payments")
+        .order_by("billing_period_start")
+    )
+    cards: list[OpenInvoice] = []
+    for inv in invoices:
+        latest = max(inv.payments.all(), key=lambda p: (p.uploaded_at, p.pk), default=None)
+        rejected = latest if latest is not None and latest.status == "REJECTED" else None
+        cards.append(OpenInvoice(invoice=inv, rejected_payment=rejected))
+    return cards
 
 
 def invoices_needing_meter(location: KostLocation) -> QuerySet[Invoice]:

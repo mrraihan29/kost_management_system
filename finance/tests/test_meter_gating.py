@@ -204,15 +204,15 @@ class TestMeterGatingViews:
         )
         tenant_client = self._tenant_client(contract)
 
-        get_before = tenant_client.get(reverse("public_payment_step2"))
+        get_before = tenant_client.get(reverse("tenant_home"))
         assert get_before.status_code == 200
-        assert get_before.context["invoice"] is None
+        assert get_before.context["open_invoices"] == []
 
         history_before = tenant_client.get(reverse("public_payment_history"))
         assert len(history_before.context["invoices"]) == 0
 
         post_before = tenant_client.post(
-            reverse("public_payment_step2"),
+            reverse("tenant_upload_proof", args=[inv.pk]),
             {"payment_proof_file": _proof_file()},
         )
         assert post_before.status_code == 302
@@ -236,13 +236,13 @@ class TestMeterGatingViews:
         assert inv.total_amount == Decimal("1590000.00")
 
         # Now Tenant sees invoice with electricity total and can upload proof.
-        get_after = tenant_client.get(reverse("public_payment_step2"))
-        assert get_after.context["invoice"] == inv
+        get_after = tenant_client.get(reverse("tenant_home"))
+        assert [c.invoice for c in get_after.context["open_invoices"]] == [inv]
         post_after = tenant_client.post(
-            reverse("public_payment_step2"),
+            reverse("tenant_upload_proof", args=[inv.pk]),
             {"payment_proof_file": _proof_file()},
         )
-        assert post_after.status_code == 200
+        assert post_after["Location"] == reverse("tenant_home")
         inv.refresh_from_db()
         assert inv.status == "MENUNGGU_VERIFIKASI"
         assert Payment.objects.filter(invoice=inv).count() == 1
@@ -283,12 +283,13 @@ class TestMeterGatingViews:
 
             # Tenant can see and pay immediately.
             tenant_client = self._tenant_client(contract)
-            assert tenant_client.get(reverse("public_payment_step2")).context["invoice"] == inv
+            home = tenant_client.get(reverse("tenant_home"))
+            assert [c.invoice for c in home.context["open_invoices"]] == [inv]
             pay_resp = tenant_client.post(
-                reverse("public_payment_step2"),
+                reverse("tenant_upload_proof", args=[inv.pk]),
                 {"payment_proof_file": _proof_file()},
             )
-            assert pay_resp.status_code == 200
+            assert pay_resp["Location"] == reverse("tenant_home")
             inv.refresh_from_db()
             assert inv.status == "MENUNGGU_VERIFIKASI"
 

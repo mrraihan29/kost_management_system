@@ -22,11 +22,7 @@ REASON_REQUIRED = "Tulis alasan penolakan agar penghuni tahu apa yang harus dipe
 NOT_PAYABLE = "Tidak ada tagihan aktif yang perlu dibayar."
 NOT_DECIDABLE = "Pembayaran ini tidak dapat diproses (status tidak sesuai)."
 
-BLOCKING_INVOICE_STATUSES: tuple[str, ...] = (
-    "BELUM_LUNAS",
-    "TELAT_BAYAR",
-    "MENUNGGU_VERIFIKASI",
-)
+BLOCKING_INVOICE_STATUSES = billing.UNPAID_INVOICE_STATUSES
 
 security_logger = logging.getLogger("security")
 

@@ -1,0 +1,7 @@
+{% if page_obj.has_other_pages %}
+<nav aria-label="Halaman" class="mt-6 flex items-center justify-between text-sm">
+  {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}" class="inline-flex min-h-11 items-center font-semibold text-enamel underline underline-offset-4">Sebelumnya</a>{% else %}<span></span>{% endif %}
+  <span class="text-ink-soft">Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}</span>
+  {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}" class="inline-flex min-h-11 items-center font-semibold text-enamel underline underline-offset-4">Berikutnya</a>{% else %}<span></span>{% endif %}
+</nav>
+{% endif %}

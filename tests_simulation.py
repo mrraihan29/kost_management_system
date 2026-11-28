@@ -868,6 +868,15 @@ class FullBusinessProcessTest(TestCase):
         )
         return tenant, contract, invoice
 
+    def _record_reading(self, invoice):
+        """Helper: record a meter reading so a metered invoice becomes payable (R-015)."""
+        ElectricityReading.objects.create(
+            invoice=invoice,
+            meter_reading_start=0,
+            meter_reading_end=10,
+            rate_per_kwh=Decimal("1500"),
+        )
+
     def test_phase7_01_public_step1_page(self):
         """F-02: PIN validation page renders."""
         resp = self.public_client.get(reverse("public_payment_step1"))
@@ -900,17 +909,17 @@ class FullBusinessProcessTest(TestCase):
             },
         )
         self.assertEqual(resp.status_code, 302)
-        self.assertIn("upload", resp.url)
+        self.assertEqual(resp.url, reverse("tenant_home"))
         self.assertEqual(self.public_client.session["verified_contract_id"], contract.id)
 
-    def test_phase7_04_public_step2_no_session(self):
-        """F-03: Upload page without session redirects to PIN."""
-        resp = self.public_client.get(reverse("public_payment_step2"))
+    def test_phase7_04_tenant_home_no_session(self):
+        """F-03: Tenant home without session redirects to PIN."""
+        resp = self.public_client.get(reverse("tenant_home"))
         self.assertEqual(resp.status_code, 302)
         self.assertIn("bayar", resp.url)
 
-    def test_phase7_05_public_step2_page(self):
-        """F-03: Upload page shows invoice info."""
+    def test_phase7_05_tenant_home_page(self):
+        """F-03: Tenant home shows invoice info."""
         tenant, contract, invoice = self._setup_payment_data()
         # Login via PIN first
         self.public_client.post(
@@ -921,19 +930,14 @@ class FullBusinessProcessTest(TestCase):
                 "pin": contract.payment_pin,
             },
         )
-        resp = self.public_client.get(reverse("public_payment_step2"))
+        resp = self.public_client.get(reverse("tenant_home"))
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Payment Tenant")
 
     def test_phase7_06_public_upload_payment(self):
         """F-03: Upload payment proof changes invoice status (after meter reading)."""
         tenant, contract, invoice = self._setup_payment_data()
-        ElectricityReading.objects.create(
-            invoice=invoice,
-            meter_reading_start=0,
-            meter_reading_end=10,
-            rate_per_kwh=Decimal("1500"),
-        )
+        self._record_reading(invoice)
         # Login via PIN
         self.public_client.post(
             reverse("public_payment_step1"),
@@ -946,9 +950,11 @@ class FullBusinessProcessTest(TestCase):
         # Upload proof
         img = create_test_image()
         resp = self.public_client.post(
-            reverse("public_payment_step2"), {"payment_proof_file": img}, format="multipart"
+            reverse("tenant_upload_proof", args=[invoice.pk]),
+            {"payment_proof_file": img},
+            format="multipart",
         )
-        self.assertEqual(resp.status_code, 200)  # success.html rendered
+        self.assertRedirects(resp, reverse("tenant_home"))
         invoice.refresh_from_db()
         self.assertEqual(invoice.status, "MENUNGGU_VERIFIKASI")
         self.assertTrue(Payment.objects.filter(invoice=invoice).exists())
@@ -1782,9 +1788,11 @@ class FullBusinessProcessTest(TestCase):
         # 6. Tenant uploads payment proof
         img = create_test_image()
         resp = lifecycle_client.post(
-            reverse("public_payment_step2"), {"payment_proof_file": img}, format="multipart"
+            reverse("tenant_upload_proof", args=[invoice.pk]),
+            {"payment_proof_file": img},
+            format="multipart",
         )
-        self.assertEqual(resp.status_code, 200)  # success.html
+        self.assertRedirects(resp, reverse("tenant_home"))
         invoice.refresh_from_db()
         self.assertEqual(invoice.status, "MENUNGGU_VERIFIKASI")
 
@@ -1969,73 +1977,77 @@ class FullBusinessProcessTest(TestCase):
     def test_phase7_10_upload_pdf_rejected(self):
         """W12/BQ-12: PDF payment proofs are rejected."""
         tenant, contract, invoice = self._setup_payment_data()
+        self._record_reading(invoice)
         session = self.public_client.session
         session["verified_contract_id"] = contract.id
         session.save()
         proof = SimpleUploadedFile("proof.pdf", b"%PDF-1.4 fake", content_type="application/pdf")
         resp = self.public_client.post(
-            reverse("public_payment_step2"), {"payment_proof_file": proof}, format="multipart"
+            reverse("tenant_upload_proof", args=[invoice.pk]),
+            {"payment_proof_file": proof},
+            format="multipart",
         )
-        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "JPG atau PNG, maksimal 5 MB", status_code=400)
         self.assertFalse(Payment.objects.filter(invoice=invoice).exists())
 
     def test_phase7_11_upload_oversized_rejected(self):
         """W12/BQ-12: files over 5 MB are rejected."""
         tenant, contract, invoice = self._setup_payment_data()
+        self._record_reading(invoice)
         session = self.public_client.session
         session["verified_contract_id"] = contract.id
         session.save()
         big = SimpleUploadedFile("big.jpg", b"x" * (5 * 1024 * 1024 + 1), content_type="image/jpeg")
         resp = self.public_client.post(
-            reverse("public_payment_step2"), {"payment_proof_file": big}, format="multipart"
+            reverse("tenant_upload_proof", args=[invoice.pk]),
+            {"payment_proof_file": big},
+            format="multipart",
         )
-        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "JPG atau PNG, maksimal 5 MB", status_code=400)
         self.assertFalse(Payment.objects.filter(invoice=invoice).exists())
 
     def test_phase7_12_upload_non_image_rejected(self):
         """W12/BQ-12: non-image extensions are rejected."""
         tenant, contract, invoice = self._setup_payment_data()
+        self._record_reading(invoice)
         session = self.public_client.session
         session["verified_contract_id"] = contract.id
         session.save()
         bad = SimpleUploadedFile("proof.html", b"<html></html>", content_type="text/html")
         resp = self.public_client.post(
-            reverse("public_payment_step2"), {"payment_proof_file": bad}, format="multipart"
+            reverse("tenant_upload_proof", args=[invoice.pk]),
+            {"payment_proof_file": bad},
+            format="multipart",
         )
-        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "JPG atau PNG, maksimal 5 MB", status_code=400)
         self.assertFalse(Payment.objects.filter(invoice=invoice).exists())
 
-    def test_phase7_13_step2_template_copy_matches_rules(self):
+    def test_phase7_13_home_copy_matches_upload_rule(self):
         """W12/BQ-12: upload page text reflects image-only 5 MB rule."""
         tenant, contract, invoice = self._setup_payment_data()
-        ElectricityReading.objects.create(
-            invoice=invoice,
-            meter_reading_start=0,
-            meter_reading_end=10,
-            rate_per_kwh=Decimal("1500"),
-        )
+        self._record_reading(invoice)
         session = self.public_client.session
         session["verified_contract_id"] = contract.id
         session.save()
-        resp = self.public_client.get(reverse("public_payment_step2"))
+        resp = self.public_client.get(reverse("tenant_home"))
         self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, "JPG/JPEG/PNG/WEBP. Maks 5 MB.")
+        self.assertContains(resp, "JPG atau PNG, maksimal 5 MB.")
         self.assertNotContains(resp, "PDF")
         self.assertNotContains(resp, "2MB")
 
-    def test_phase7_14_step2_menunggu_never_shows_lunas(self):
+    def test_phase7_14_home_awaiting_never_shows_nothing_due(self):
         """Regression: while the only invoice is MENUNGGU_VERIFIKASI, the portal
         must say MENUNGGU VERIFIKASI and must never claim LUNAS."""
         tenant, contract, invoice = self._setup_payment_data()
         session = self.public_client.session
         session["verified_contract_id"] = contract.id
         session.save()
-        invoice.status = "MENUNGGU_VERIFIKASI"
-        invoice.save()
-        resp = self.public_client.get(reverse("public_payment_step2"))
+        self._record_reading(invoice)
+        Invoice.objects.filter(pk=invoice.pk).update(status="MENUNGGU_VERIFIKASI")
+        resp = self.public_client.get(reverse("tenant_home"))
         self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, "MENUNGGU VERIFIKASI")
-        self.assertNotContains(resp, "Tidak ada tagihan aktif saat ini")
+        self.assertContains(resp, "Menunggu diperiksa")
+        self.assertNotContains(resp, "Tidak ada tagihan yang perlu dibayar")
 
     # --- W13: income labels ---
 
@@ -2895,12 +2907,7 @@ class FullBusinessProcessTest(TestCase):
     def test_w2_05_upload_confirmation_uses_locked_invoice(self):
         """W2: public upload confirmation re-checks the invoice under a row lock."""
         tenant, contract, invoice = self._setup_payment_data()
-        ElectricityReading.objects.create(
-            invoice=invoice,
-            meter_reading_start=0,
-            meter_reading_end=10,
-            rate_per_kwh=Decimal("1500"),
-        )
+        self._record_reading(invoice)
         session = self.public_client.session
         session["verified_contract_id"] = contract.id
         session.save()
@@ -2908,9 +2915,11 @@ class FullBusinessProcessTest(TestCase):
         calls = []
         with self._spy_on_select_for_update(calls):
             resp = self.public_client.post(
-                reverse("public_payment_step2"), {"payment_proof_file": img}, format="multipart"
+                reverse("tenant_upload_proof", args=[invoice.pk]),
+                {"payment_proof_file": img},
+                format="multipart",
             )
-        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.status_code, 302)
         self.assertEqual(calls, ["Invoice"])
         invoice.refresh_from_db()
         self.assertEqual(invoice.status, "MENUNGGU_VERIFIKASI")
@@ -2926,7 +2935,9 @@ class FullBusinessProcessTest(TestCase):
         session.save()
         img = create_test_image("w2_lunas.jpg")
         resp = self.public_client.post(
-            reverse("public_payment_step2"), {"payment_proof_file": img}, format="multipart"
+            reverse("tenant_upload_proof", args=[invoice.pk]),
+            {"payment_proof_file": img},
+            format="multipart",
         )
         self.assertEqual(resp.status_code, 302)
         invoice.refresh_from_db()
@@ -2958,18 +2969,22 @@ class FullBusinessProcessTest(TestCase):
     def test_w2_08_upload_confirmation_rechecks_after_stale_prefetch(self):
         """W2: a stale prefetch (invoice decided meanwhile) is caught by the locked re-check."""
         tenant, contract, invoice = self._setup_payment_data()
-        invoice.status = "LUNAS"
-        invoice.save()
+        self._record_reading(invoice)
+        Invoice.objects.filter(pk=invoice.pk).update(status="LUNAS")
         session = self.public_client.session
         session["verified_contract_id"] = contract.id
         session.save()
         img = create_test_image("w2_stale.jpg")
-        # Simulate the decided-meanwhile race shape: bypass the status exclusion so
-        # the view's prefetch still believes an active invoice exists.
-        with mock.patch.object(QuerySet, "exclude", lambda self, *args, **kwargs: self):
+        # The upload view does not filter by status, so only the locked re-check in
+        # payments.submit_proof stands between a decided invoice and a new Payment.
+        calls = []
+        with self._spy_on_select_for_update(calls):
             resp = self.public_client.post(
-                reverse("public_payment_step2"), {"payment_proof_file": img}, format="multipart"
+                reverse("tenant_upload_proof", args=[invoice.pk]),
+                {"payment_proof_file": img},
+                format="multipart",
             )
+        self.assertEqual(calls, ["Invoice"])
         self.assertEqual(resp.status_code, 302)
         invoice.refresh_from_db()
         self.assertEqual(invoice.status, "LUNAS")
