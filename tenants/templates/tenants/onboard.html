@@ -1,0 +1,221 @@
+{% extends "base.html" %}
+{% load l10n finance_extras %}
+
+{% block title %}{% if confirmed %}Penghuni Terdaftar{% elif selected_tenant %}Pilih Kamar · {{ selected_tenant.full_name }}{% else %}Penghuni Baru{% endif %}{% endblock %}
+{% block legacy_styles %}{% endblock %}
+{% block legacy_scripts %}{% endblock %}
+
+{% block content %}
+{% url 'tenant_list' as tenant_list_url %}
+{% url 'tenant_add' as tenant_add_url %}
+{% url 'room_list' as room_list_url %}
+
+<div class="max-w-2xl">
+  {% if confirmed %}
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h1 class="text-2xl font-bold leading-tight text-ink">Penghuni berhasil didaftarkan</h1>
+      {% include "partials/button.html" with label="Daftar penghuni" variant="secondary" href=tenant_list_url %}
+    </div>
+
+    <section aria-labelledby="pin-confirm-heading" class="mt-6 rounded-surface bg-white p-6 shadow-surface space-y-6">
+      <div class="flex items-center gap-4">
+        {% if contract.room.room_number|length > 2 %}
+          {% include "partials/plate.html" with number=contract.room.room_number state=plate_state size="lg" extra_class="!text-2xl lg:!text-3xl leading-none" %}
+        {% else %}
+          {% include "partials/plate.html" with number=contract.room.room_number state=plate_state size="lg" %}
+        {% endif %}
+        <div class="min-w-0">
+          <h2 id="pin-confirm-heading" class="truncate text-xl font-bold text-ink">{{ contract.tenant.full_name }}</h2>
+          <p class="mt-0.5 text-sm text-ink-soft">
+            {{ contract.room.kost_location.name }} · Kamar {{ contract.room.room_number }} · Masuk {{ contract.start_date|date:"j F Y" }}
+          </p>
+        </div>
+      </div>
+
+      <div class="rounded-control border-2 border-enamel bg-porcelain p-5">
+        <p class="text-sm font-semibold text-ink">PIN portal penghuni (ditampilkan sekali)</p>
+        <p class="mt-1 text-sm text-ink-soft">
+          Berikan PIN 6 digit ini kepada penghuni untuk masuk ke portal pembayaran bersama nomor kamar.
+        </p>
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <p id="onboarded-pin" class="text-2xl font-extrabold tracking-widest text-ink tabular-nums select-all">{{ pin }}</p>
+          <div class="flex items-center gap-3">
+            <button
+              type="button"
+              id="copy-pin-btn"
+              data-pin="{{ pin }}"
+              class="inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-control bg-enamel px-5 font-bold text-white transition-colors hover:bg-enamel-deep"
+            >
+              <svg class="h-5 w-5 shrink-0" aria-hidden="true"><use href="#i-copy"/></svg>
+              <span>Salin PIN</span>
+            </button>
+          </div>
+        </div>
+        <p id="copy-pin-status" role="status" aria-live="polite" class="mt-2 min-h-5 text-sm font-semibold text-paid"></p>
+      </div>
+
+      {% if first_invoice %}
+      <div class="border-t border-rule pt-5">
+        <h3 class="text-base font-bold text-ink">Tagihan pertama</h3>
+        <dl class="mt-3 grid grid-cols-[1fr_auto] gap-y-2 text-sm tabular-nums">
+          <dt class="text-ink-soft">Periode mulai</dt>
+          <dd class="font-semibold text-ink">{{ first_invoice.billing_period_start|date:"j F Y" }}</dd>
+          <dt class="text-ink-soft">Jatuh tempo</dt>
+          <dd class="font-semibold text-ink">{{ first_invoice.due_date|date:"j F Y" }}</dd>
+          <dt class="font-bold text-ink">Sewa pokok</dt>
+          <dd class="text-base font-extrabold text-ink">{{ first_invoice.base_rent_amount|rupiah }}</dd>
+        </dl>
+        {% if requires_meter %}
+        <p class="mt-3 text-sm text-ink-soft">
+          Kamar memakai meteran listrik. Tagihan tampil di portal penghuni setelah angka meteran awal dicatat.
+        </p>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      <div class="flex flex-wrap gap-3 border-t border-rule pt-5">
+        {% include "partials/button.html" with label="Lihat daftar penghuni" variant="primary" href=tenant_list_url %}
+        {% include "partials/button.html" with label="Daftarkan penghuni lagi" variant="secondary" href=tenant_add_url %}
+      </div>
+    </section>
+
+  {% else %}
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h1 class="text-2xl font-bold leading-tight text-ink">
+        {% if selected_tenant %}Pilih kamar · {{ selected_tenant.full_name }}{% else %}Penghuni baru{% endif %}
+      </h1>
+      {% include "partials/button.html" with label="Kembali" variant="secondary" href=tenant_list_url %}
+    </div>
+
+    {% if not room_choices %}
+      <div class="mt-6">
+        {% include "partials/empty_state.html" with heading="Semua kamar terisi." body="Tidak ada kamar kosong yang tersedia untuk kontrak baru saat ini." action_label="Lihat daftar kamar" action_href=room_list_url %}
+      </div>
+    {% else %}
+      <form method="post" action="" enctype="multipart/form-data" class="mt-6 rounded-surface bg-white p-6 shadow-surface space-y-6">
+        {% csrf_token %}
+
+        {% if form.errors %}
+          {% include "partials/message.html" with tags="error" text="Periksa kembali isian yang ditandai di bawah." %}
+          {% for err in form.non_field_errors %}
+            {% include "partials/message.html" with tags="error" text=err %}
+          {% endfor %}
+        {% endif %}
+
+        {% if selected_tenant %}
+          <section aria-labelledby="returning-tenant-heading" class="rounded-control border border-rule bg-porcelain p-4">
+            <h2 id="returning-tenant-heading" class="text-sm font-bold text-ink">Penghuni terdaftar</h2>
+            <p class="mt-1 text-base font-semibold text-ink">{{ selected_tenant.full_name }}</p>
+            <p class="text-sm text-ink-soft tabular-nums">
+              HP: {{ selected_tenant.phone_number }} · Darurat: {{ selected_tenant.emergency_contact_phone }}
+            </p>
+          </section>
+        {% else %}
+          <fieldset class="space-y-4">
+            <legend class="text-base font-bold text-ink">Data penghuni</legend>
+
+            {% include "partials/text_field.html" with id="id_full_name" name="full_name" label=form.full_name.label value=form.full_name.value|default_if_none:"" placeholder="Contoh: Siti Aminah" autocomplete="name" required=True error=form.full_name.errors.0 %}
+
+            {% include "partials/text_field.html" with id="id_phone_number" name="phone_number" label=form.phone_number.label type="tel" inputmode="tel" value=form.phone_number.value|default_if_none:"" placeholder="Contoh: 081234567890" autocomplete="tel" required=True error=form.phone_number.errors.0 %}
+
+            {% include "partials/text_field.html" with id="id_emergency_contact_phone" name="emergency_contact_phone" label=form.emergency_contact_phone.label type="tel" inputmode="tel" value=form.emergency_contact_phone.value|default_if_none:"" placeholder="Contoh: 081298765432" autocomplete="tel" required=True error=form.emergency_contact_phone.errors.0 %}
+
+            <div>
+              {% include "partials/upload_target.html" with id="id_ktp_photo" name="ktp_photo" label="Unggah foto KTP (opsional)" variant="secondary" accept="image/jpeg,image/png,image/webp" hint="JPG, PNG, atau WEBP, maksimal 5 MB." error=form.ktp_photo.errors.0 %}
+              <p id="ktp-file-status" role="status" aria-live="polite" class="mt-1.5 text-sm font-semibold text-ink hidden"></p>
+            </div>
+          </fieldset>
+        {% endif %}
+
+        <fieldset class="space-y-4 border-t border-rule pt-6">
+          <legend class="text-base font-bold text-ink">Kamar dan kontrak</legend>
+
+          <div>
+            <label for="id_room" class="block text-sm font-semibold text-ink">{{ form.room.label }}</label>
+            <p id="id_room-hint" class="mt-1 text-sm text-ink-soft">Hanya menampilkan kamar kosong di lokasi Anda.</p>
+            <select
+              id="id_room"
+              name="room"
+              required
+              {% if form.room.errors %}aria-invalid="true" aria-describedby="id_room-err id_room-hint"{% else %}aria-describedby="id_room-hint"{% endif %}
+              class="mt-1.5 block min-h-12 w-full rounded-control border-2 px-4 text-base text-ink tabular-nums {% if form.room.errors %}border-late bg-white{% else %}border-outline bg-white hover:border-ink-soft{% endif %}"
+            >
+              <option value="">Pilih kamar kosong…</option>
+              {% for r in room_choices %}
+                <option
+                  value="{{ r.pk }}"
+                  data-price="{{ r.price_monthly|unlocalize }}"
+                  {% if form.room.value|stringformat:"s" == r.pk|stringformat:"s" %}selected{% endif %}
+                >{% if is_owner %}{{ r.kost_location.name }} · {% endif %}Kamar {{ r.room_number }} · {{ r.price_monthly|rupiah }}/bulan</option>
+              {% endfor %}
+            </select>
+            {% if form.room.errors %}
+              <p id="id_room-err" class="mt-1.5 text-sm font-semibold text-late-heading">{{ form.room.errors.0 }}</p>
+            {% endif %}
+          </div>
+
+          {% include "partials/text_field.html" with id="id_start_date" name="start_date" label=form.start_date.label type="date" value=form.start_date.value|default_if_none:"" hint="Tagihan pertama langsung dibuat dari tanggal ini." required=True error=form.start_date.errors.0 %}
+
+          {% include "partials/text_field.html" with id="id_monthly_rent_amount" name="monthly_rent_amount" label=form.monthly_rent_amount.label type="text" inputmode="numeric" value=form.monthly_rent_amount.value|unlocalize|default_if_none:"" placeholder="Contoh: 1500000" hint="Terisi otomatis dari tarif kamar saat kamar dipilih; dapat diubah bila ada kesepakatan khusus." required=True error=form.monthly_rent_amount.errors.0 %}
+        </fieldset>
+
+        <div class="border-t border-rule pt-6">
+          {% include "partials/button.html" with label="Simpan dan buat tagihan" variant="primary" type="submit" extra_class="w-full sm:w-auto" %}
+        </div>
+      </form>
+    {% endif %}
+  {% endif %}
+</div>
+
+<script>
+(function () {
+  const copyBtn = document.getElementById("copy-pin-btn");
+  const copyStatus = document.getElementById("copy-pin-status");
+  if (copyBtn && copyStatus) {
+    copyBtn.addEventListener("click", async () => {
+      const pin = copyBtn.getAttribute("data-pin") || "";
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(pin);
+          copyStatus.textContent = "PIN " + pin + " berhasil disalin.";
+          return;
+        }
+      } catch {}
+      copyStatus.textContent = "Salin PIN secara manual: " + pin;
+    });
+  }
+
+  const roomSelect = document.getElementById("id_room");
+  const rentInput = document.getElementById("id_monthly_rent_amount");
+  if (roomSelect && rentInput) {
+    let rentEdited = rentInput.value.trim() !== "";
+    rentInput.addEventListener("input", () => {
+      rentEdited = rentInput.value.trim() !== "";
+    });
+    roomSelect.addEventListener("change", () => {
+      if (rentEdited) return;
+      const opt = roomSelect.options[roomSelect.selectedIndex];
+      const price = opt ? opt.getAttribute("data-price") : "";
+      if (price) {
+        rentInput.value = String(Math.round(Number(price)));
+      }
+    });
+  }
+
+  const ktpInput = document.getElementById("id_ktp_photo");
+  const ktpStatus = document.getElementById("ktp-file-status");
+  if (ktpInput && ktpStatus) {
+    ktpInput.addEventListener("change", () => {
+      const file = ktpInput.files && ktpInput.files[0];
+      if (file) {
+        ktpStatus.textContent = "Berkas dipilih: " + file.name;
+        ktpStatus.classList.remove("hidden");
+      } else {
+        ktpStatus.textContent = "";
+        ktpStatus.classList.add("hidden");
+      }
+    });
+  }
+})();
+</script>
+{% endblock %}

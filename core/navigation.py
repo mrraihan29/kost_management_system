@@ -40,6 +40,7 @@ _STAFF_SPECS: tuple[NavItem, ...] = (
             {
                 "tenant_list",
                 "tenant_add",
+                "tenant_onboard_done",
                 "tenant_edit",
                 "tenant_checkout",
                 "tenant_delete",

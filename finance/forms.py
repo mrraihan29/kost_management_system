@@ -1,4 +1,5 @@
 import datetime
+from typing import Any
 
 from django import forms
 from django.core.exceptions import ValidationError
@@ -14,7 +15,7 @@ ALLOWED_IMAGE_EXTENSIONS = ["jpg", "jpeg", "png", "webp"]
 ALLOWED_FILE_EXTENSIONS = ALLOWED_IMAGE_EXTENSIONS + ["pdf"]
 
 
-def validate_file_size(value):
+def validate_file_size(value: Any) -> None:
     """Validate that uploaded file is not larger than 5MB."""
     if value.size > MAX_UPLOAD_SIZE:
         raise ValidationError(
@@ -22,7 +23,7 @@ def validate_file_size(value):
         )
 
 
-def validate_image_file(value):
+def validate_image_file(value: Any) -> None:
     """Validate image file: size + extension."""
     validate_file_size(value)
     ext = value.name.rsplit(".", 1)[-1].lower() if "." in value.name else ""

@@ -468,17 +468,23 @@ class FullBusinessProcessTest(TestCase):
         self.assertEqual(resp.status_code, 200)
 
     def test_phase4_02_tenant_create(self):
-        """F-20: Admin creates a new tenant."""
+        """F-20 / R-016: Admin onboards a new tenant, contract, PIN, and first invoice in one step."""
         resp = self.admin_ancol_client.post(
             reverse("tenant_add"),
             {
                 "full_name": "Budi Santoso",
                 "phone_number": "081234567890",
                 "emergency_contact_phone": "089876543210",
+                "room": self.rooms["A-101"].pk,
+                "start_date": date.today().isoformat(),
+                "monthly_rent_amount": "1500000",
             },
         )
         self.assertEqual(resp.status_code, 302)
         self.assertTrue(Tenant.objects.filter(full_name="Budi Santoso").exists())
+        self.assertTrue(
+            TenantContract.objects.filter(tenant__full_name="Budi Santoso", is_active=True).exists()
+        )
 
     def test_phase4_03_tenant_update(self):
         """F-21: Admin edits tenant data."""
@@ -1725,31 +1731,24 @@ class FullBusinessProcessTest(TestCase):
         Create tenant → Assign room → Generate invoice → Input electricity →
         Public payment → Admin verify → Print receipt → Checkout → Delete
         """
-        # 1. Create Tenant
+        # 1+2. Onboard Tenant + Assign Room A-101 + First Invoice (R-016)
         self.admin_ancol_client.post(
             reverse("tenant_add"),
             {
                 "full_name": "Lifecycle Tenant",
                 "phone_number": "081111222333",
                 "emergency_contact_phone": "089999888777",
-            },
-        )
-        tenant = Tenant.objects.get(full_name="Lifecycle Tenant")
-
-        # 2. Assign Room A-101
-        self.admin_ancol_client.post(
-            reverse("tenant_assign_room", args=[tenant.pk]),
-            {
                 "room": self.rooms["A-101"].pk,
                 "start_date": (date.today() - timedelta(days=5)).isoformat(),
                 "monthly_rent_amount": "1500000",
             },
         )
+        tenant = Tenant.objects.get(full_name="Lifecycle Tenant")
         contract = TenantContract.objects.get(tenant=tenant, is_active=True)
         pin = contract.payment_pin
         self.assertEqual(len(pin), 6)
 
-        # 3. Issue Invoice (per_room_cycle)
+        # 3. Verify first invoice already exists (idempotent with issue_due_invoices)
         call_command("issue_due_invoices")
         invoice = Invoice.objects.filter(contract=contract).first()
         self.assertIsNotNone(invoice)
