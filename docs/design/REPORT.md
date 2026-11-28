@@ -125,7 +125,7 @@ C4Container
 |---|---|---|
 | `core/scoping.py` | `location_for(user)` and `scoped(queryset, user, path)` | Owner sees all; Staff sees one location; Staff without a location sees nothing. Replaces the check repeated in about 25 views. |
 | `finance/billing.py` | `issue_due(today)`, `preview(location, month)`, `issue(location, month)`, `first_invoice(contract)` | Billing mode, cycle-date clamping, proration, due dates, idempotency through the unique period constraint (D-013, ADR 0002) |
-| `finance/payments.py` | `submit_proof(contract, invoice, file)`, `approve(payment, user)`, `reject(payment, user, reason)` | Lock order Invoice then Payment, state checks inside the lock, audit log |
+| `finance/payments.py` | `submit_proof(contract, invoice, file)`, `approve(payment, by)`, `reject(payment, by, reason)` | Lock order Invoice then Payment, state checks inside the lock; the view writes the audit line through `log_action` so it keeps the client IP |
 | `finance/income.py` | `income(location, start, end)` | One income basis (verification date) for the dashboard, report and export (R-026) |
 | `tenants/onboarding.py` | `onboard(tenant_data, room, move_in)` | Tenant, contract with PIN and first invoice in one transaction (R-016) |
 | `tenants/retention.py` | `apply_retention(today)` | 30-day ID-photo deletion, 5-year record deletion (R-006) |

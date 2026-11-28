@@ -127,10 +127,9 @@
                             <i class="fas fa-file-invoice"></i>
                         </a>
                         
-                        <!-- Jika Pending, munculkan tombol verifikasi cepat -->
                         {% if inv.status == 'MENUNGGU_VERIFIKASI' and inv.payments.last %}
-                            <a href="{{ inv.payments.last.payment_proof_file.url }}" target="_blank" class="btn btn-sm btn-warning text-white" title="Lihat Bukti">
-                                <i class="fas fa-eye"></i>
+                            <a href="{% url 'invoice_detail' inv.pk %}" class="btn btn-sm btn-warning text-white" title="Periksa bukti dan putuskan">
+                                Periksa
                             </a>
                         {% endif %}
                     </td>

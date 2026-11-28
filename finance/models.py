@@ -1,11 +1,13 @@
 import os
 import uuid
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
+from django.db.models.functions import Length, Trim
+from django.db.models.lookups import GreaterThan
 
 from core.models import KostLocation
 from tenants.models import TenantContract
@@ -77,7 +79,7 @@ class Invoice(models.Model):
     def __str__(self):
         return f"Tagihan {self.contract.tenant.full_name} ({self.billing_period_start})"
 
-    def save(self, *args, **kwargs):
+    def save(self, *args: Any, **kwargs: Any) -> None:
         # Selalu hitung ulang total saat save (A-DATA-01 fix)
         self.total_amount = self.base_rent_amount + self.electricity_bill_amount
         # W4/BQ-6: turunkan periode ternormalisasi dari billing_period_start
@@ -141,6 +143,7 @@ class ElectricityReading(models.Model):
 class Payment(models.Model):
     if TYPE_CHECKING:
         id: int
+        invoice_id: int
 
     STATUS_CHOICES = [
         ("PENDING", "Menunggu Keputusan"),
@@ -161,7 +164,20 @@ class Payment(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
     )
     verified_at = models.DateTimeField(null=True, blank=True)
-    rejection_note = models.TextField(blank=True, null=True)  # noqa: DJ001 schema change deferred to EKM-27 (reason becomes required)
+    # null kept: PENDING/APPROVED rows carry no note; REJECTED requires one (constraint below)
+    rejection_note = models.TextField(blank=True, null=True)  # noqa: DJ001 null means "no decision note", distinct from an empty reason
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(status="REJECTED")
+                | (
+                    models.Q(rejection_note__isnull=False)
+                    & models.Q(GreaterThan(Length(Trim("rejection_note")), 0))
+                ),
+                name="payment_rejected_has_reason",
+            )
+        ]
 
     def __str__(self):
         return f"Pembayaran untuk Tagihan #{self.invoice.id}"

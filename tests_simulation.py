@@ -2165,7 +2165,10 @@ class FullBusinessProcessTest(TestCase):
         self.admin_ancol_client.post(reverse("verify_payment", args=[payment.pk, "approve"]))
         payment.refresh_from_db()
         stale = Payment.objects.create(
-            invoice=invoice, payment_proof_file="payment_proofs/stale.jpg", status="REJECTED"
+            invoice=invoice,
+            payment_proof_file="payment_proofs/stale.jpg",
+            status="REJECTED",
+            rejection_note="Bukti lama",
         )
         resp = self.admin_ancol_client.get(reverse("print_receipt", args=[invoice.pk]))
         self.assertEqual(resp.status_code, 200)

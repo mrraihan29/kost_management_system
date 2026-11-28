@@ -196,24 +196,9 @@
                                 </a>
                                 
                                 {% if invoice.status == 'MENUNGGU_VERIFIKASI' and invoice.pending_payments %}
-                                    {% with p=invoice.pending_payments.0 %}
-                                    <!-- Tombol Approve (POST) -->
-                                    <form method="post" action="{% url 'verify_payment' p.id 'approve' %}" style="display:inline;">
-                                        {% csrf_token %}
-                                        <button type="submit" class="btn btn-sm btn-ink" style="background-color: var(--color-success);" onclick="return confirm('Terima pembayaran ini dan tandai LUNAS?')">
-                                            <i class="fas fa-check"></i>
-                                        </button>
-                                    </form>
-
-                                    <!-- Tombol Reject (POST with rejection note) -->
-                                    <form method="post" action="{% url 'verify_payment' p.id 'reject' %}" style="display:inline;" onsubmit="return confirmReject(this);">
-                                        {% csrf_token %}
-                                        <input type="hidden" name="rejection_note" class="reject-note-input">
-                                        <button type="submit" class="btn btn-sm btn-ink" style="background-color: var(--color-danger);">
-                                            <i class="fas fa-times"></i>
-                                        </button>
-                                    </form>
-                                    {% endwith %}
+                                    <a href="{% url 'invoice_detail' invoice.pk %}" class="btn btn-sm btn-ink" title="Periksa dan putuskan">
+                                        Periksa
+                                    </a>
                                 {% endif %}
                             </div>
                         {% else %}
@@ -239,12 +224,4 @@
     </div>
 </div>
 
-<script>
-function confirmReject(form) {
-    var reason = prompt('Alasan penolakan (opsional):');
-    if (reason === null) return false; // User clicked Cancel
-    form.querySelector('.reject-note-input').value = reason;
-    return true;
-}
-</script>
 {% endblock %}

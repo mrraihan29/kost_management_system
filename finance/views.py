@@ -22,7 +22,7 @@ from core.models import KostLocation, Room
 from core.scoping import NoLocation, get_scoped_or_404, location_for, scoped
 from tenants.models import MaintenanceTicket, TenantContract
 
-from . import billing
+from . import billing, payments
 from .forms import (
     ElectricityForm,
     MaintenanceForm,
@@ -120,38 +120,16 @@ def public_payment_step2(request):
     if request.method == "POST":
         form = PaymentUploadForm(request.POST, request.FILES)
         if form.is_valid():
-            # W2: serialize upload confirmation against approval/electricity writes.
-            # Lock order: Invoice first (the only locked row in this path).
-            with transaction.atomic():
-                locked_invoice = None
-                if active_invoice is not None:
-                    locked_invoice = (
-                        Invoice.objects.select_for_update()
-                        .select_related("contract__room__kost_location")
-                        .filter(pk=active_invoice.pk)
-                        .first()
-                    )
-
-                # Re-check INSIDE the lock: decided meanwhile or unread metered invoice (R-015)
-                missing_meter = (
-                    locked_invoice is not None
-                    and billing.room_requires_meter(locked_invoice.contract.room)
-                    and not ElectricityReading.objects.filter(invoice=locked_invoice).exists()
+            if active_invoice is None:
+                messages.error(request, payments.NOT_PAYABLE)
+                return redirect("public_payment_step2")
+            try:
+                payments.submit_proof(
+                    contract, active_invoice, form.cleaned_data["payment_proof_file"]
                 )
-                if (
-                    locked_invoice is None
-                    or locked_invoice.status not in ("BELUM_LUNAS", "TELAT_BAYAR")
-                    or missing_meter
-                ):
-                    messages.error(request, "Tidak ada tagihan aktif yang perlu dibayar.")
-                    return redirect("public_payment_step2")
-
-                payment = form.save(commit=False)
-                payment.invoice = locked_invoice
-                payment.save()
-
-                # Status-only write via queryset update: never rewrites totals from stale memory
-                Invoice.objects.filter(pk=locked_invoice.pk).update(status="MENUNGGU_VERIFIKASI")
+            except ValidationError as exc:
+                messages.error(request, exc.messages[0])
+                return redirect("public_payment_step2")
 
             # Hapus sesi (Selesai)
             request.session.pop(SESSION_CONTRACT_KEY, None)
@@ -211,82 +189,44 @@ def public_logout(request):
 @require_POST
 @login_required(login_url="/accounts/login/")
 def verify_payment(request, payment_id, action):
-    """
-    Logika Verifikasi (Approve/Reject) FR-03
-    """
+    """Approve or reject a payment from the invoice page (R-017)."""
     payment = get_scoped_or_404(
-        Payment.objects.select_related("invoice"),
+        Payment.objects.select_related("invoice__contract__tenant"),
         request.user,
         "invoice__contract__room__kost_location",
         id=payment_id,
     )
-    invoice = payment.invoice
-
-    # F-03 fix: Validasi action
     if action not in ("approve", "reject"):
         messages.error(request, "Aksi tidak valid.")
         return redirect("dashboard")
 
-    with transaction.atomic():
-        # W1: deterministic lock order — Invoice first, then Payment (same in every flow).
-        locked_invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
-        locked_payment = Payment.objects.select_for_update().get(pk=payment.pk)
-
-        # W1/BQ-8: re-check state INSIDE the transaction; the losing request performs zero writes
-        if locked_payment.status != "PENDING" or locked_invoice.status != "MENUNGGU_VERIFIKASI":
-            messages.error(request, "Pembayaran ini tidak dapat diproses (status tidak sesuai).")
-            return redirect("dashboard")
-
+    invoice = payment.invoice
+    name = invoice.contract.tenant.full_name
+    reason = request.POST.get("rejection_note", "")
+    try:
         if action == "approve":
-            # Update Invoice jadi LUNAS
-            locked_invoice.status = "LUNAS"
-            locked_invoice.save()
-
-            # Update Payment Info
-            locked_payment.status = "APPROVED"
-            locked_payment.verified_by = request.user
-            locked_payment.verified_at = timezone.now()
-            locked_payment.save()
+            payments.approve(payment, by=request.user)
         else:
-            # F-02 fix: Kembalikan status berdasarkan apakah sudah lewat jatuh tempo
-            today = timezone.now().date()
-            if locked_invoice.due_date < today:
-                locked_invoice.status = "TELAT_BAYAR"
-            else:
-                locked_invoice.status = "BELUM_LUNAS"
-            locked_invoice.save()
-
-            # Update Payment Info (B-FLOW-03 fix: Custom rejection note)
-            locked_payment.status = "REJECTED"
-            locked_payment.verified_by = request.user
-            locked_payment.verified_at = timezone.now()
-            custom_note = request.POST.get("rejection_note", "").strip()
-            locked_payment.rejection_note = (
-                custom_note if custom_note else "Bukti tidak valid (Ditolak Admin)"
+            payments.reject(payment, by=request.user, reason=reason)
+    except ValidationError as exc:
+        if getattr(exc, "code", None) == "reason_required":
+            return _render_invoice_detail(
+                request, invoice, reject_error=payments.REASON_REQUIRED, status=400
             )
-            locked_payment.save()
+        messages.error(request, exc.messages[0])
+        return redirect("invoice_detail", pk=invoice.pk)
 
-    # SEC-12: audit log hanya untuk transisi yang sukses (setelah commit)
+    log_action(
+        request,
+        "PAYMENT_APPROVED" if action == "approve" else "PAYMENT_REJECTED",
+        f"Invoice #{invoice.pk}",
+        f"Tenant: {name}, Amount: {invoice.total_amount}, Reason: {reason.strip() or '-'}",
+    )
     if action == "approve":
-        log_action(
-            request,
-            "PAYMENT_APPROVED",
-            f"Invoice #{locked_invoice.id}",
-            f"Tenant: {locked_invoice.contract.tenant.full_name}, Amount: {locked_invoice.total_amount}",
-        )
-        messages.success(
-            request, f"Pembayaran {locked_invoice.contract.tenant.full_name} disetujui."
-        )
+        messages.success(request, f"Pembayaran {name} disetujui.")
     else:
-        log_action(
-            request,
-            "PAYMENT_REJECTED",
-            f"Invoice #{locked_invoice.id}",
-            f"Tenant: {locked_invoice.contract.tenant.full_name}, Reason: {locked_payment.rejection_note}",
-        )
-        messages.error(request, f"Pembayaran {locked_invoice.contract.tenant.full_name} DITOLAK.")
-
-    return redirect("dashboard")
+        messages.error(request, f"Pembayaran {name} ditolak. Alasan terlihat oleh penghuni.")
+    return redirect("invoice_detail", pk=invoice.pk)
 
 
 @login_required(login_url="/accounts/login/")
@@ -358,14 +298,10 @@ def invoice_detail(request, pk):
         Invoice.objects.all(), request.user, "contract__room__kost_location", pk=pk
     )
 
-    # Cek apakah sudah ada catatan listrik?
-    electricity = ElectricityReading.objects.filter(invoice=invoice).first()
-    requires_meter = billing.room_requires_meter(invoice.contract.room)
-
-    # Handle Form Listrik
+    form = None
     if request.method == "POST":
         # W2: serialize electricity writes against payment verification on the invoice row.
-        # Lock order (all flows): Invoice first, then Payment (verify_payment: Invoice -> Payment).
+        # Lock order (all flows): Invoice first, then Payment (see finance/payments.py).
         with transaction.atomic():
             locked_invoice = (
                 Invoice.objects.select_for_update()
@@ -410,22 +346,35 @@ def invoice_detail(request, pk):
 
             # Invalid form: fall through and re-render with the bound form (zero writes)
             invoice = locked_invoice
-    else:
-        # Pre-fill form jika data sudah ada
-        if electricity:
-            form = ElectricityForm(instance=electricity)
-        else:
-            # Default tarif dari lokasi kost
-            default_rate = invoice.contract.room.kost_location.electricity_rate_per_kwh
-            form = ElectricityForm(initial={"rate_per_kwh": default_rate})
 
+    return _render_invoice_detail(request, invoice, form=form)
+
+
+def _render_invoice_detail(request, invoice, *, form=None, reject_error="", status=200):
+    electricity = ElectricityReading.objects.filter(invoice=invoice).first()
+    requires_meter = billing.room_requires_meter(invoice.contract.room)
+    if form is None:
+        form = (
+            ElectricityForm(instance=electricity)
+            if electricity
+            else ElectricityForm(
+                initial={
+                    "rate_per_kwh": invoice.contract.room.kost_location.electricity_rate_per_kwh
+                }
+            )
+        )
     context = {
         "invoice": invoice,
         "form": form,
         "electricity": electricity,
         "requires_meter": requires_meter,
+        "plate_state": "meter"
+        if requires_meter and not electricity and invoice.status in ("BELUM_LUNAS", "TELAT_BAYAR")
+        else _INVOICE_PLATE_STATE.get(invoice.status, "unpaid"),
+        "latest_payment": invoice.payments.order_by("-uploaded_at", "-pk").first(),
+        "reject_error": reject_error,
     }
-    return render(request, "finance/invoice_detail.html", context)
+    return render(request, "finance/invoice_detail.html", context, status=status)
 
 
 @login_required(login_url="/accounts/login/")
