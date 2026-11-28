@@ -2724,7 +2724,7 @@ class FullBusinessProcessTest(TestCase):
         real_localdate = dj_timezone.localdate
         with override_settings(TIME_ZONE="Asia/Jakarta"):
             with mock.patch(
-                "tenants.views.timezone.localdate",
+                "finance.payments.timezone.localdate",
                 side_effect=lambda: real_localdate(fixed_utc),
             ):
                 resp = self.admin_ancol_client.post(reverse("tenant_checkout", args=[tenant.pk]))

@@ -117,11 +117,15 @@
                                     <a href="{% url 'tenant_edit' tenant.pk %}" class="btn btn-sm btn-ink-outline" title="Edit Data">
                                         <i class="fas fa-edit"></i>
                                     </a>
-                                    <a href="{% url 'tenant_checkout' tenant.pk %}" 
-                                    class="btn btn-sm btn-outline-danger" 
+                                    <a href="{% url 'tenant_checkout_confirm' tenant.pk %}"
+                                    class="btn btn-sm btn-outline-danger"
                                     title="Check Out / Selesai Sewa"
-                                    onclick="return confirm('Yakin check out?')">
-                                        <i class="fas fa-sign-out-alt"></i>
+                                    aria-label="Check out {{ tenant.full_name }} dari kamar {{ contract.room.room_number }}"
+                                    data-checkout-trigger
+                                    data-tenant-name="{{ tenant.full_name }}"
+                                    data-room-number="{{ contract.room.room_number }}"
+                                    data-checkout-url="{% url 'tenant_checkout' tenant.pk %}">
+                                        <i class="fas fa-sign-out-alt" aria-hidden="true"></i>
                                     </a>
                                 
                                 {% else %}
@@ -188,4 +192,47 @@
     </div>
     {% endif %}
 </div>
+
+<dialog id="checkout-dialog" aria-labelledby="checkout-dialog-title" class="m-auto w-[min(calc(100%-2rem),28rem)] rounded-surface bg-white p-6 text-ink shadow-surface">
+    <h1 id="checkout-dialog-title" class="text-xl font-bold leading-snug text-ink">Konfirmasi check out</h1>
+    <p id="checkout-dialog-summary" class="mt-2 text-base text-ink-soft"></p>
+    <p class="mt-2 text-sm text-ink-soft">
+        Kontrak akan dinonaktifkan per hari ini dan kamar menjadi kosong. Tidak ada pengembalian dana atau prorata bulan terakhir.
+    </p>
+    <form id="checkout-dialog-form" method="post" action="" class="mt-6 flex flex-wrap justify-end gap-3">
+        {% csrf_token %}
+        <button type="button" id="checkout-dialog-cancel" autofocus class="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-control bg-white px-5 font-bold text-enamel shadow-[inset_0_0_0_2px_#17409C] transition-colors hover:bg-porcelain">
+            Batal
+        </button>
+        <button type="submit" class="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-control bg-enamel px-5 font-bold text-white transition-colors hover:bg-enamel-deep">
+            Konfirmasi check out
+        </button>
+    </form>
+</dialog>
+
+<script>
+(function () {
+    const dialog = document.getElementById("checkout-dialog");
+    const form = document.getElementById("checkout-dialog-form");
+    const summary = document.getElementById("checkout-dialog-summary");
+    const cancelBtn = document.getElementById("checkout-dialog-cancel");
+    if (!dialog || !dialog.showModal || !form || !summary || !cancelBtn) return;
+
+    document.addEventListener("click", (event) => {
+        const trigger = event.target instanceof Element ? event.target.closest("[data-checkout-trigger]") : null;
+        if (!trigger) return;
+        event.preventDefault();
+        const name = trigger.getAttribute("data-tenant-name") || "";
+        const room = trigger.getAttribute("data-room-number") || "";
+        const actionUrl = trigger.getAttribute("data-checkout-url") || "";
+        summary.textContent = "Check out " + name + " dari Kamar " + room + "?";
+        form.setAttribute("action", actionUrl);
+        dialog.showModal();
+    });
+
+    cancelBtn.addEventListener("click", () => {
+        dialog.close();
+    });
+})();
+</script>
 {% endblock %}

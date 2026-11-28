@@ -11,7 +11,6 @@ from django.db.models import Prefetch, Q
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
-from django.utils import timezone
 from django.views.decorators.http import require_POST
 from django.views.generic.edit import UpdateView
 
@@ -20,6 +19,7 @@ from core.models import KostLocation
 from core.scoping import NoLocation, get_scoped_or_404, location_for, scoped
 from finance import billing
 from finance.models import Invoice
+from finance.payments import blocking_invoice_months, checkout
 from users.models import User
 
 from .forms import OnboardingForm, TenantForm
@@ -232,6 +232,32 @@ class TenantUpdateView(LoginRequiredMixin, SuccessMessageMixin, UpdateView):
         return context
 
 
+@login_required(login_url="/accounts/login/")
+def tenant_checkout_confirm(request: HttpRequest, pk: int) -> HttpResponse:
+    """No-JS confirmation page before checking out an active TenantContract (R-025)."""
+    user = cast(User, request.user)
+    tenant = get_scoped_or_404(Tenant.objects.all(), user, "contracts__room__kost_location", pk=pk)
+    active_contract = (
+        tenant.contracts.select_related("room__kost_location").filter(is_active=True).first()
+    )
+    if active_contract is None:
+        messages.warning(request, "Penghuni ini tidak memiliki kontrak aktif.")
+        return redirect("tenant_list")
+
+    blocking_months = blocking_invoice_months(active_contract)
+    plate_state = "meter" if billing.room_requires_meter(active_contract.room) else "unpaid"
+    return render(
+        request,
+        "tenants/checkout_confirm.html",
+        {
+            "tenant": tenant,
+            "contract": active_contract,
+            "blocking_months": blocking_months,
+            "plate_state": plate_state,
+        },
+    )
+
+
 @require_POST
 @login_required(login_url="/accounts/login/")
 def tenant_checkout(request, pk):
@@ -242,40 +268,23 @@ def tenant_checkout(request, pk):
         Tenant.objects.all(), request.user, "contracts__room__kost_location", pk=pk
     )
 
-    # Cari kontrak yang masih aktif
-    active_contract = tenant.contracts.filter(is_active=True).first()
+    active_contract = (
+        tenant.contracts.select_related("room__kost_location").filter(is_active=True).first()
+    )
+    if active_contract is None:
+        messages.warning(request, "Penghuni ini tidak memiliki kontrak aktif.")
+        return redirect("tenant_list")
 
-    if active_contract:
-        # B-FLOW-01 fix: Cek apakah ada tagihan belum lunas sebelum checkout
-        unpaid_invoices = Invoice.objects.filter(
-            contract=active_contract,
-            status__in=["BELUM_LUNAS", "TELAT_BAYAR", "MENUNGGU_VERIFIKASI"],
-        ).exists()
-        if unpaid_invoices:
-            messages.warning(
-                request, f"Tidak bisa checkout {tenant.full_name}. Masih ada tagihan belum lunas."
-            )
-            return redirect("tenant_list")
-
-        # 1. Nonaktifkan Kontrak
-        active_contract.is_active = False
-        # 2. Catat tanggal keluar (RC4: pakai localdate sesuai TIME_ZONE bisnis)
-        active_contract.end_date = timezone.localdate()
-        active_contract.save()
-
-        # SEC-12: Audit log checkout
-        log_action(
-            request,
-            "TENANT_CHECKOUT",
-            f"Tenant #{tenant.pk}",
-            f"Name: {tenant.full_name}, Room: {active_contract.room.room_number}",
-        )
-
+    try:
+        checkout(active_contract, by=cast(User, request.user))
+    except PermissionDenied as exc:
+        raise Http404("Penghuni tidak ditemukan.") from exc
+    except ValidationError as exc:
+        messages.warning(request, " ".join(exc.messages))
+    else:
         messages.success(
             request, f"Penghuni {tenant.full_name} berhasil di-Check Out. Kamar sekarang kosong."
         )
-    else:
-        messages.warning(request, "Penghuni ini tidak memiliki kontrak aktif.")
 
     return redirect("tenant_list")
 

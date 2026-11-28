@@ -55,6 +55,16 @@
       outline: 2px solid Highlight;
     }
   }
+
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  dialog::backdrop {
+    background: rgba(22, 33, 46, 0.55);
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
 }
 
 .sign-plate {

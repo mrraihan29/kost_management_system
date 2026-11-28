@@ -2,7 +2,7 @@ import os
 import secrets
 import string
 import uuid
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -82,7 +82,7 @@ class TenantContract(models.Model):
         return f"Kontrak: {self.tenant.full_name} - {self.room.room_number}"
 
     # --- OVERRIDE SAVE ---
-    def save(self, *args, **kwargs):
+    def save(self, *args: Any, **kwargs: Any) -> None:
         # Jika PIN kosong, generate baru
         if not self.payment_pin:
             self.payment_pin = self.generate_unique_pin()
