@@ -39,7 +39,7 @@ jobs:
       - run: uv run python -W error::DeprecationWarning -m pytest
 
   test-postgres:
-    name: Pytest (PostgreSQL 17 Concurrency)
+    name: Pytest (PostgreSQL 17)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -61,10 +61,12 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --frozen
-      - name: Run PostgreSQL concurrency tests
+      # The whole suite, not only the row-lock tests: some behaviour (connection handling,
+      # time zone extraction) differs from SQLite. tests_postgres_concurrency.py runs here too.
+      - name: Run the full test suite on PostgreSQL
         env:
           DATABASE_URL: postgres://postgres@127.0.0.1:5432/ekm_test
-        run: uv run python -W error::DeprecationWarning -m pytest tests_postgres_concurrency.py -v
+        run: uv run python -W error::DeprecationWarning -m pytest
 
   django-checks:
     name: Django Deploy & Migration Checks
