@@ -285,7 +285,10 @@ class TestTenantMediaScoping:
         for rel in ("payment_proofs/a.jpg", "maintenance_tickets/a.jpg"):
             resp = client.get(reverse("protected_media", kwargs={"path": rel}))
             assert resp.status_code == 200, f"Expected 200 for own {rel}"
-            resp.close()
+            # Consume, not resp.close(): a direct close fires request_finished and closes
+            # the DB connection, which breaks the test transaction on PostgreSQL.
+            streamed: Any = resp  # FileResponse; the test client types it HttpResponse
+            assert b"".join(streamed.streaming_content) == b"img"
 
         for rel in ("payment_proofs/b.jpg", "maintenance_tickets/b.jpg"):
             resp = client.get(reverse("protected_media", kwargs={"path": rel}))

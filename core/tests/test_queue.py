@@ -95,11 +95,12 @@ class TestWorkQueue(_Kost):
             "TELAT_BAYAR",
             d - timedelta(days=9),
         )
-        # Meter missing: earliest cycle first
+        # Meter missing: earliest cycle first. 33 days apart puts the two invoices in
+        # different billing periods whatever today is; room 07 sorts first by number.
         m_late = self._invoice(
             self._contract(self._room(self.ancol, "07"), "Dimas"),
             "BELUM_LUNAS",
-            d + timedelta(days=6),
+            d + timedelta(days=35),
             read=False,
         )
         m_early = self._invoice(

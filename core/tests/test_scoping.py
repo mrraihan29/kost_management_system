@@ -239,6 +239,15 @@ class TestStaffViewScoping:
         assert self.unassigned_client.get(reverse("invoice_list")).status_code == 200
 
 
+def _read(resp: Any) -> bytes:
+    """Consume a FileResponse so the test client closes it safely.
+
+    Calling resp.close() directly fires request_finished, which closes the DB connection;
+    on PostgreSQL that breaks the rest of the test transaction.
+    """
+    return b"".join(resp.streaming_content)
+
+
 @pytest.mark.django_db
 class TestMediaScoping:
     """Seam 3: protected media scoping blocks cross-location Staff access (T-009)."""
@@ -380,14 +389,14 @@ class TestMediaScoping:
         for rel in loc_a_files:
             resp = self.staff_client.get(reverse("protected_media", kwargs={"path": rel}))
             assert resp.status_code == 200, f"Expected 200 for {rel}"
-            resp.close()
+            assert _read(resp) == b"img"
 
     def test_owner_sees_all_unassigned_gets_404_and_tenant_session_allowed(self) -> None:
         loc_a_files, loc_b_files = self._create_all_files()
         for rel in loc_a_files + loc_b_files:
             resp = self.owner_client.get(reverse("protected_media", kwargs={"path": rel}))
             assert resp.status_code == 200
-            resp.close()
+            assert _read(resp) == b"img"
 
         assert (
             self.unassigned_client.get(
@@ -404,7 +413,7 @@ class TestMediaScoping:
             reverse("protected_media", kwargs={"path": "payment_proofs/a.jpg"})
         )
         assert resp.status_code == 200
-        resp.close()
+        assert _read(resp) == b"img"
 
 
 def test_no_direct_assigned_location_reads_outside_allowlist() -> None:
