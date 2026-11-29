@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none); /* scan only the @source globs below, never untracked local folders */
 
 @source "../../templates/**/*.html";
 @source "../../core/templates/**/*.html";
