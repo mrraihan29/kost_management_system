@@ -6,19 +6,12 @@
 {% block legacy_scripts %}{% endblock %}
 
 {% block content %}
-{% if all_locations is not None %}
-<form method="get" class="mb-6 flex flex-wrap items-end gap-3">
-  <div class="min-w-0 flex-1 sm:max-w-xs">
-    <label for="dash-location" class="block text-sm font-semibold text-ink">Lokasi</label>
-    <select id="dash-location" name="location" class="mt-1.5 block min-h-12 w-full rounded-control border-2 border-outline bg-white px-4 text-base text-ink hover:border-ink-soft">
-      <option value="">Semua Lokasi</option>
-      {% for loc in all_locations %}
-        <option value="{{ loc.pk }}" {% if picked and picked.pk == loc.pk %}selected{% endif %}>{{ loc.name }}</option>
-      {% endfor %}
-    </select>
-  </div>
-  {% include "partials/button.html" with label="Tampilkan" variant="secondary" type="submit" %}
-</form>
+{% if picked %}
+{% url 'dashboard' as owner_home_url %}
+<div class="mb-6 flex flex-wrap items-center justify-between gap-3">
+  <h1 class="text-2xl font-bold leading-tight text-ink">{{ picked.name }}</h1>
+  {% include "partials/button.html" with label="Semua lokasi" variant="secondary" href=owner_home_url %}
+</div>
 {% endif %}
 
 <div class="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] lg:gap-10 xl:gap-14">

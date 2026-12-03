@@ -9,18 +9,20 @@ through core.scoping; an Owner may narrow to one location.
 
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal
 from urllib.parse import quote_plus
 
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.contrib.auth.models import AnonymousUser
-from django.db.models import Exists, OuterRef, Q, QuerySet
+from django.core.exceptions import PermissionDenied
+from django.db.models import Count, Exists, OuterRef, Q, QuerySet
 from django.urls import reverse
 from django.utils import timezone
 
 from core.formats import format_wa, month_name, rupiah
 from core.models import KostLocation, Room
-from core.scoping import scoped
-from finance import billing
+from core.scoping import NoLocation, location_for, scoped
+from finance import billing, income
 from finance.models import Invoice, Payment
 from tenants.models import MaintenanceTicket, TenantContract
 
@@ -59,6 +61,30 @@ class LegendRow:
     label: str
     has_mark: bool
     count: int
+
+
+@dataclass(frozen=True, slots=True)
+class LocationSummary:
+    """Per-location occupancy, verified monthly income, waiting proofs, and late invoices."""
+
+    location: KostLocation
+    occupied_rooms: int
+    total_rooms: int
+    income_this_month: Decimal
+    proofs_waiting: int
+    late_invoices: int
+
+
+@dataclass(frozen=True, slots=True)
+class OwnerSummary:
+    """Cross-location totals plus one LocationSummary per KostLocation."""
+
+    locations: list[LocationSummary]
+    occupied_rooms: int
+    total_rooms: int
+    income_this_month: Decimal
+    proofs_waiting: int
+    late_invoices: int
 
 
 # state -> (legend label, has a corner mark)
@@ -273,3 +299,82 @@ def legend(plates: list[Plate]) -> list[LegendRow]:
         LegendRow(state, label, mark, sum(1 for p in plates if p.state == state))
         for state, (label, mark) in LEGEND.items()
     ]
+
+
+def owner_home(user: User) -> OwnerSummary:
+    """Per-location summary and totals for the Owner home (R-028, R-001, R-026)."""
+    try:
+        user_location = location_for(user)
+    except NoLocation as exc:
+        raise PermissionDenied(
+            "Hanya Pemilik yang dapat mengakses ringkasan semua lokasi."
+        ) from exc
+    if user_location is not None:
+        raise PermissionDenied("Hanya Pemilik yang dapat mengakses ringkasan semua lokasi.")
+
+    locations = list(KostLocation.objects.order_by("name"))
+
+    room_rows = (
+        Room.objects.annotate(
+            is_occupied=Exists(TenantContract.objects.filter(room=OuterRef("pk"), is_active=True))
+        )
+        .values("kost_location_id")
+        .annotate(
+            total=Count("pk"),
+            occupied=Count("pk", filter=Q(is_occupied=True)),
+        )
+        .order_by()
+    )
+    rooms_by_loc: dict[int, tuple[int, int]] = {
+        int(r["kost_location_id"]): (int(r["occupied"]), int(r["total"])) for r in room_rows
+    }
+
+    invoice_rows = (
+        Invoice.objects.values("contract__room__kost_location_id")
+        .annotate(
+            proofs_waiting=Count(
+                "pk",
+                filter=Q(status="MENUNGGU_VERIFIKASI", payments__status="PENDING"),
+                distinct=True,
+            ),
+            late_invoices=Count(
+                "pk",
+                filter=Q(contract__is_active=True, status="TELAT_BAYAR"),
+                distinct=True,
+            ),
+        )
+        .order_by()
+    )
+    invoices_by_loc: dict[int, tuple[int, int]] = {
+        int(r["contract__room__kost_location_id"]): (
+            int(r["proofs_waiting"]),
+            int(r["late_invoices"]),
+        )
+        for r in invoice_rows
+    }
+
+    income_by_loc = income.income_this_month_by_location()
+
+    summaries: list[LocationSummary] = []
+    for loc in locations:
+        occupied, total = rooms_by_loc.get(loc.pk, (0, 0))
+        proofs_waiting, late_invoices = invoices_by_loc.get(loc.pk, (0, 0))
+        summaries.append(
+            LocationSummary(
+                location=loc,
+                occupied_rooms=occupied,
+                total_rooms=total,
+                income_this_month=income_by_loc.get(loc.pk, Decimal("0")),
+                proofs_waiting=proofs_waiting,
+                late_invoices=late_invoices,
+            )
+        )
+
+    return OwnerSummary(
+        locations=summaries,
+        occupied_rooms=sum(s.occupied_rooms for s in summaries),
+        total_rooms=sum(s.total_rooms for s in summaries),
+        income_this_month=sum((s.income_this_month for s in summaries), Decimal("0")),
+        proofs_waiting=sum(s.proofs_waiting for s in summaries),
+        late_invoices=sum(s.late_invoices for s in summaries),
+    )

@@ -60,6 +60,25 @@ def income_this_month(location: KostLocation | None) -> Decimal:
     return income(location, start, (start + timedelta(days=32)).replace(day=1))
 
 
+def income_this_month_by_location() -> dict[int, Decimal]:
+    """Income verified in the current calendar month, grouped by KostLocation pk."""
+    start = timezone.localdate().replace(day=1)
+    end = (start + timedelta(days=32)).replace(day=1)
+    rows = (
+        paid_invoices(None, start, end)
+        .values("contract__room__kost_location_id")
+        .annotate(total=Sum("total_amount"))
+        .order_by()
+    )
+    out: dict[int, Decimal] = {}
+    for row in rows:
+        loc_id = row["contract__room__kost_location_id"]
+        total = row["total"]
+        if isinstance(loc_id, int) and isinstance(total, Decimal):
+            out[loc_id] = total
+    return out
+
+
 def income_by_month(location: KostLocation | None, year: int) -> dict[int, Decimal]:
     """Income per month 1..12 of `year`, in one grouped query."""
     return _by_month(

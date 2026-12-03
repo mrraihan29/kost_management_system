@@ -38,19 +38,28 @@ def home(request):
     return render(request, "home.html")
 
 
-# --- VIEW 2: STAFF HOME ---
+# --- VIEW 2: OWNER / STAFF HOME ---
 @login_required(login_url="/accounts/login/")
 def admin_dashboard(request):
-    """Staff home: next task, work queue and every room as a plate (R-028).
-
-    The Owner sees all locations, or one picked with ?location=, until the Owner home lands.
-    """
+    """Owner home (per-location summary) or Staff home (work queue and room plates, R-028)."""
     picked: KostLocation | None = None
     if request.user.is_superuser:
         try:
             picked = KostLocation.objects.filter(pk=int(request.GET.get("location", ""))).first()
         except ValueError:
             picked = None
+        if picked is None:
+            summary = queue.owner_home(request.user)
+            return render(
+                request,
+                "core/owner_home.html",
+                {
+                    "summary": summary,
+                    "income_this_month": summary.income_this_month,
+                    "income_label": income.LABEL,
+                },
+            )
+
     try:
         income_location = effective_location(request.user, picked)
     except NoLocation:
@@ -70,9 +79,6 @@ def admin_dashboard(request):
             income.income_this_month(income_location) if has_location else Decimal("0")
         ),
         "income_label": income.LABEL,
-        "all_locations": KostLocation.objects.order_by("name")
-        if request.user.is_superuser
-        else None,
         "picked": picked,
     }
     return render(request, "core/dashboard.html", context)
