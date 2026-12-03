@@ -247,7 +247,9 @@ def invoice_list(request):
 
     # 1. Base Query (C-PERF-03 fix: select_related untuk menghindari N+1)
     invoices = (
-        Invoice.objects.select_related("contract__tenant", "contract__room__kost_location")
+        Invoice.objects.select_related(
+            "contract__tenant", "contract__room__kost_location", "electricity_reading"
+        )
         .prefetch_related("payments")
         .order_by("-due_date")
     )
@@ -271,6 +273,15 @@ def invoice_list(request):
     paginator = Paginator(invoices, 25)
     page_number = request.GET.get("page")
     page_obj = paginator.get_page(page_number)
+
+    for inv in page_obj:
+        needs_meter = (
+            billing.room_requires_meter(inv.contract.room)
+            and not hasattr(inv, "electricity_reading")
+            and inv.status in ("BELUM_LUNAS", "TELAT_BAYAR")
+        )
+        inv.plate_state = "meter" if needs_meter else _INVOICE_PLATE_STATE.get(inv.status, "unpaid")
+        inv.month_code = month_name(inv.billing_period_month)[:3].upper()
 
     can_issue_simultaneous = False
     try:

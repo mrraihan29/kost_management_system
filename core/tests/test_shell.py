@@ -1,5 +1,6 @@
 """Tests for Tailwind CSS pipeline, Plat Nomor shell, and role navigation (EKM-17)."""
 
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -9,8 +10,10 @@ from django.conf import settings as django_settings
 from django.test import Client
 from django.urls import reverse
 
-from core.models import KostLocation
+from core.models import KostLocation, Room
 from core.navigation import nav_items_for
+from finance.models import Invoice
+from tenants.models import Tenant, TenantContract
 from users.models import AdminProfile, User
 
 
@@ -130,3 +133,66 @@ class TestStyleguideAndShell:
         css_text = app_css.read_text(encoding="utf-8")
         assert "--color-enamel" in css_text
         assert ".plate" in css_text
+
+    def test_tagihan_and_penghuni_kamar_pages_use_plat_nomor_without_bootstrap(self) -> None:
+        room = Room.objects.create(
+            kost_location=self.location, room_number="A-01", price_monthly=Decimal("1500000")
+        )
+        tenant = Tenant.objects.create(
+            full_name="Siti Aminah",
+            phone_number="081234567890",
+            emergency_contact_phone="081298765432",
+        )
+        contract = TenantContract.objects.create(
+            tenant=tenant,
+            room=room,
+            start_date=date(2026, 1, 1),
+            monthly_rent_amount=Decimal("1500000"),
+            is_active=True,
+        )
+        invoice = Invoice.objects.create(
+            contract=contract,
+            billing_period_start=date(2026, 11, 1),
+            due_date=date(2026, 11, 11),
+            base_rent_amount=Decimal("1500000"),
+            status="BELUM_LUNAS",
+        )
+
+        staff_client = Client()
+        staff_client.force_login(self.staff)
+
+        for name, args in (
+            ("invoice_list", []),
+            ("invoice_detail", [invoice.pk]),
+            ("room_list", []),
+            ("room_add", []),
+            ("tenant_list", []),
+            ("tenant_edit", [tenant.pk]),
+        ):
+            resp = staff_client.get(reverse(name, args=args))
+            assert resp.status_code == 200, name
+            body = resp.content.decode("utf-8")
+            for forbidden in (
+                "cdn.jsdelivr.net",
+                "cdnjs.cloudflare.com",
+                "card-paper",
+                "btn-ink",
+                "form-control-clean",
+            ):
+                assert forbidden not in body, f"{forbidden} found on {name}"
+            if name in ("invoice_list", "room_list", "tenant_list"):
+                assert 'class="plate ' in body, f"missing plate on {name}"
+
+        bad_room = staff_client.post(
+            reverse("room_add"),
+            {"kost_location": self.location.pk, "room_number": "", "price_monthly": ""},
+        )
+        assert bad_room.status_code == 200
+        assert 'aria-invalid="true"' in bad_room.content.decode("utf-8")
+
+        bad_tenant = staff_client.post(
+            reverse("tenant_edit", args=[tenant.pk]),
+            {"full_name": "", "phone_number": "", "emergency_contact_phone": ""},
+        )
+        assert bad_tenant.status_code == 200
+        assert 'aria-invalid="true"' in bad_tenant.content.decode("utf-8")

@@ -177,8 +177,10 @@ def room_list(request):
     rooms.sort(key=room_sort_key)
 
     # B-02 fix: Gunakan prefetched data (tanpa N+1)
+    plate_states = {p.room_id: p.state for p in queue.room_plates(request.user)}
     for room in rooms:
         room.active_contract = room.active_contracts[0] if room.active_contracts else None
+        room.plate_state = plate_states.get(room.pk, "empty")
 
     context = {
         "rooms": rooms,

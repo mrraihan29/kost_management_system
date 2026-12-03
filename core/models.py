@@ -68,6 +68,7 @@ class Room(models.Model):
         # set by the dashboard views (prefetch to_attr)
         active_contracts: list[TenantContract]
         active_contract: TenantContract | None
+        plate_state: str
 
     kost_location = models.ForeignKey(KostLocation, on_delete=models.PROTECT, related_name="rooms")
     room_number = models.CharField(max_length=20)  # Cth: "A-101"

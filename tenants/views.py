@@ -15,6 +15,7 @@ from django.views.decorators.http import require_POST
 from django.views.generic.edit import UpdateView
 
 from config.security import log_action
+from core import queue
 from core.models import KostLocation
 from core.scoping import NoLocation, get_scoped_or_404, location_for, scoped
 from finance import billing
@@ -61,6 +62,15 @@ def tenant_list(request):
     paginator = Paginator(tenants, 25)
     page_number = request.GET.get("page")
     page_obj = paginator.get_page(page_number)
+
+    plate_states = {p.room_id: p.state for p in queue.room_plates(request.user)}
+    for tenant in page_obj:
+        contracts = list(tenant.contracts.all())
+        latest = contracts[0] if contracts else None
+        tenant.latest_contract = latest
+        tenant.plate_state = (
+            plate_states.get(latest.room_id, "paid") if latest and latest.is_active else "empty"
+        )
 
     context = {
         "tenants": page_obj,
