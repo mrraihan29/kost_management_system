@@ -2,8 +2,6 @@
 {% load l10n finance_extras %}
 
 {% block title %}{% if confirmed %}Penghuni Terdaftar{% elif selected_tenant %}Pilih Kamar · {{ selected_tenant.full_name }}{% else %}Penghuni Baru{% endif %}{% endblock %}
-{% block legacy_styles %}{% endblock %}
-{% block legacy_scripts %}{% endblock %}
 
 {% block content %}
 {% url 'tenant_list' as tenant_list_url %}

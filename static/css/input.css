@@ -147,3 +147,27 @@
     }
   }
 }
+
+.receipt-sheet {
+  width: min(100%, 148mm);
+  min-height: 205mm;
+}
+
+@media print {
+  @page {
+    size: A5 portrait;
+    margin: 10mm;
+  }
+
+  body {
+    background: #FFFFFF !important;
+  }
+
+  .receipt-sheet {
+    width: 100%;
+    min-height: 0;
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+  }
+}

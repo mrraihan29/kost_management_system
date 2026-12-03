@@ -1,134 +1,145 @@
-{% extends 'base.html' %}
-{% load static %}
+{% extends "base.html" %}
 
-{% block title %}Daftar Laporan{% endblock %}
+{% block title %}Laporan Kerusakan{% endblock %}
 
 {% block content %}
-<!-- Header -->
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-center mb-4">
-    <div>
-        <h2 class="brand-font mb-1" style="color: var(--color-text-main);">Laporan Kerusakan</h2>
-        <p class="text-muted small mb-0">Maintenance & Komplain Penghuni</p>
+{% url 'ticket_list' as ticket_list_url %}
+<div class="max-w-5xl">
+  <div>
+    <h1 class="text-2xl font-bold leading-tight text-ink">Laporan kerusakan</h1>
+    <p class="mt-1 text-sm text-ink-soft">Perbaikan dan keluhan penghuni.</p>
+  </div>
+
+  <search class="mt-6 block rounded-surface bg-white p-4 shadow-surface sm:p-5">
+    <div class="flex flex-wrap items-center gap-2">
+      <a
+        href="?status=&room={{ current_room|default:'' }}"
+        class="inline-flex min-h-11 items-center rounded-control px-4 text-sm font-bold transition-colors {% if not current_status %}bg-enamel text-white{% else %}bg-white text-enamel shadow-[inset_0_0_0_2px_#17409C] hover:bg-porcelain{% endif %}"
+      >
+        Semua
+      </a>
+      <a
+        href="?status=PENDING&room={{ current_room|default:'' }}"
+        class="inline-flex min-h-11 items-center rounded-control px-4 text-sm font-bold transition-colors {% if current_status == 'PENDING' %}bg-enamel text-white{% else %}bg-white text-enamel shadow-[inset_0_0_0_2px_#17409C] hover:bg-porcelain{% endif %}"
+      >
+        Menunggu
+      </a>
+      <a
+        href="?status=PROSES&room={{ current_room|default:'' }}"
+        class="inline-flex min-h-11 items-center rounded-control px-4 text-sm font-bold transition-colors {% if current_status == 'PROSES' %}bg-enamel text-white{% else %}bg-white text-enamel shadow-[inset_0_0_0_2px_#17409C] hover:bg-porcelain{% endif %}"
+      >
+        Proses
+      </a>
     </div>
-</div>
 
-<!-- Filter Tab -->
-<div class="card-paper mb-4 bg-light">
-    <div class="card-body-clean py-3">
-        <form method="get" class="row g-3 align-items-center">
-            
-            <!-- Filter Status (Tombol) -->
-            <div class="col-auto">
-                <div class="btn-group" role="group">
-                    <a href="?status=&room={{ current_room|default:'' }}" class="btn btn-sm {% if not current_status %}btn-ink{% else %}btn-ink-outline{% endif %}">Semua</a>
-                    <a href="?status=PENDING&room={{ current_room|default:'' }}" class="btn btn-sm {% if current_status == 'PENDING' %}btn-ink{% else %}btn-ink-outline{% endif %}">Menunggu</a>
-                    <a href="?status=PROSES&room={{ current_room|default:'' }}" class="btn btn-sm {% if current_status == 'PROSES' %}btn-ink{% else %}btn-ink-outline{% endif %}">Proses</a>
-                </div>
-            </div>
+    <form method="get" action="{{ ticket_list_url }}" class="mt-4 flex flex-wrap items-end gap-3 border-t border-rule pt-4">
+      <input type="hidden" name="status" value="{{ current_status|default:'' }}">
+      <div class="min-w-[12rem] flex-1">
+        <label for="ticket-room" class="block text-sm font-semibold text-ink">Filter kamar</label>
+        <select
+          id="ticket-room"
+          name="room"
+          class="mt-1.5 block min-h-12 w-full rounded-control border-2 border-outline bg-white px-4 text-base text-ink hover:border-ink-soft"
+        >
+          <option value="">Semua kamar</option>
+          {% for r in rooms %}
+            <option value="{{ r.id }}" {% if current_room == r.id %}selected{% endif %}>Kamar {{ r.room_number }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% include "partials/button.html" with label="Terapkan" variant="secondary" type="submit" %}
+      {% if current_status or current_room %}
+        <a href="{{ ticket_list_url }}" class="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-enamel underline underline-offset-4 hover:text-enamel-deep">
+          Reset
+        </a>
+      {% endif %}
+    </form>
+  </search>
 
-            <!-- Filter Kamar (Dropdown) - FITUR BARU -->
-            <div class="col-auto ms-auto">
-                <div class="input-group">
-                    <span class="input-group-text bg-white border-end-0 text-muted"><i class="fas fa-door-closed"></i></span>
-                    <select name="room" class="form-select border-start-0 shadow-none" onchange="this.form.submit()" style="min-width: 150px;">
-                        <option value="">-- Semua Kamar --</option>
-                        {% for r in rooms %}
-                            <option value="{{ r.id }}" {% if current_room == r.id %}selected{% endif %}>
-                                {{ r.room_number }}
-                            </option>
-                        {% endfor %}
-                    </select>
-                    <!-- Input hidden agar status tidak hilang saat ganti kamar -->
-                    <input type="hidden" name="status" value="{{ current_status|default:'' }}">
-                </div>
-            </div>
+  {% if tickets %}
+    <ul class="mt-6 divide-y divide-rule rounded-surface bg-white shadow-surface" aria-label="Daftar laporan kerusakan">
+      {% for ticket in tickets %}
+      <li class="flex flex-col gap-4 p-4 sm:p-5 md:flex-row md:items-center md:justify-between">
+        <div class="flex min-w-0 items-center gap-3">
+          {% if ticket.status == 'SELESAI' %}
+            {% if ticket.contract.room.room_number|length > 2 %}
+              {% include "partials/plate.html" with number=ticket.contract.room.room_number state="paid" size="md" extra_class="!text-xs leading-none" %}
+            {% else %}
+              {% include "partials/plate.html" with number=ticket.contract.room.room_number state="paid" size="md" %}
+            {% endif %}
+          {% elif ticket.status == 'DITOLAK' %}
+            {% if ticket.contract.room.room_number|length > 2 %}
+              {% include "partials/plate.html" with number=ticket.contract.room.room_number state="empty" size="md" extra_class="!text-xs leading-none" %}
+            {% else %}
+              {% include "partials/plate.html" with number=ticket.contract.room.room_number state="empty" size="md" %}
+            {% endif %}
+          {% elif ticket.priority == 'HIGH' %}
+            {% if ticket.contract.room.room_number|length > 2 %}
+              {% include "partials/plate.html" with number=ticket.contract.room.room_number state="late" size="md" extra_class="!text-xs leading-none" %}
+            {% else %}
+              {% include "partials/plate.html" with number=ticket.contract.room.room_number state="late" size="md" %}
+            {% endif %}
+          {% else %}
+            {% if ticket.contract.room.room_number|length > 2 %}
+              {% include "partials/plate.html" with number=ticket.contract.room.room_number state="wait" size="md" extra_class="!text-xs leading-none" %}
+            {% else %}
+              {% include "partials/plate.html" with number=ticket.contract.room.room_number state="wait" size="md" %}
+            {% endif %}
+          {% endif %}
 
-        </form>
-    </div>
-</div>
+          <div class="min-w-0">
+            <p class="truncate text-base font-semibold text-ink">{{ ticket.title }}</p>
+            <p class="mt-0.5 text-sm text-ink-soft">
+              {{ ticket.contract.tenant.full_name }} · {{ ticket.created_at|date:"j F Y" }}
+            </p>
+            <p class="mt-0.5 text-sm font-semibold {% if ticket.priority == 'HIGH' and ticket.status != 'SELESAI' %}text-late-heading{% else %}text-ink-soft{% endif %}">
+              {% if ticket.priority == 'HIGH' %}Darurat{% elif ticket.priority == 'MEDIUM' %}Sedang{% else %}Rendah{% endif %}
+              ·
+              {% if ticket.status == 'PENDING' %}Menunggu{% elif ticket.status == 'PROSES' %}Diperbaiki{% elif ticket.status == 'SELESAI' %}Selesai{% else %}Ditolak{% endif %}
+            </p>
+          </div>
+        </div>
 
-<!-- Tabel -->
-<div class="card-paper overflow-hidden">
-    <div class="table-responsive">
-        <table class="table align-middle mb-0 table-hover table-stack">
-            <thead style="background-color: var(--color-primary-light);">
-                <tr>
-                    <th class="ps-4 py-3 small fw-bold text-uppercase" style="color: var(--color-primary);">Tanggal</th>
-                    <th class="py-3 small fw-bold text-uppercase" style="color: var(--color-primary);">Pelapor</th>
-                    <th class="py-3 small fw-bold text-uppercase" style="color: var(--color-primary);">Masalah</th>
-                    <th class="py-3 small fw-bold text-uppercase" style="color: var(--color-primary);">Prioritas</th>
-                    <th class="py-3 small fw-bold text-uppercase" style="color: var(--color-primary);">Status</th>
-                    <th class="pe-4 py-3 small fw-bold text-uppercase text-end" style="color: var(--color-primary);">Aksi</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for ticket in tickets %}
-                <tr style="border-bottom: 1px solid var(--color-border);">
-                    <td class="ps-4 text-muted small" data-label="Tanggal">{{ ticket.created_at|date:"j F Y" }}</td>
-                    <td data-label="Pelapor">
-                        <div class="fw-bold text-dark">{{ ticket.contract.tenant.full_name }}</div>
-                        <span class="badge bg-light text-dark border border-secondary">{{ ticket.contract.room.room_number }}</span>
-                    </td>
-                    <td data-label="Masalah">{{ ticket.title }}</td>
-                    <td data-label="Prioritas">
-                        {% if ticket.priority == 'HIGH' %}
-                            <span class="badge bg-danger">Darurat</span>
-                        {% elif ticket.priority == 'MEDIUM' %}
-                            <span class="badge bg-warning text-dark">Sedang</span>
-                        {% else %}
-                            <span class="badge bg-secondary">Rendah</span>
-                        {% endif %}
-                    </td>
-                    <td data-label="Status">
-                        {% if ticket.status == 'PENDING' %}
-                            <span class="badge-pill badge-warning">Menunggu</span>
-                        {% elif ticket.status == 'PROSES' %}
-                            <span class="badge-pill badge-primary bg-info text-dark">Diperbaiki</span>
-                        {% elif ticket.status == 'SELESAI' %}
-                            <span class="badge-pill badge-success">Selesai</span>
-                        {% else %}
-                            <span class="badge bg-dark">Ditolak</span>
-                        {% endif %}
-                    </td>
-                    <td class="pe-4 text-end cell-actions">
-                        <a href="{% url 'ticket_update' ticket.pk %}" class="btn btn-sm btn-ink-outline">
-                            <i class="fas fa-edit me-1"></i> Respon
-                        </a>
-                    </td>
-                </tr>
-                {% empty %}
-                <tr>
-                    <td colspan="6" class="text-center py-5 text-muted table-stack-empty">
-                        <i class="fas fa-tools fa-3x opacity-25 d-block mb-3"></i>
-                        Tidak ada laporan kerusakan.
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-    <!-- Pagination -->
+        <div class="flex items-center justify-end">
+          <a
+            href="{% url 'ticket_update' ticket.pk %}"
+            aria-label="Respon laporan {{ ticket.title }}"
+            class="inline-flex min-h-11 items-center justify-center rounded-control bg-white px-4 text-sm font-bold text-enamel shadow-[inset_0_0_0_2px_#17409C] transition-colors hover:bg-porcelain"
+          >
+            Respon
+          </a>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+
     {% if page_obj.has_other_pages %}
-    <div class="card-footer-clean bg-white border-0 d-flex justify-content-between align-items-center py-3">
-        <small class="text-muted">Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }} ({{ page_obj.paginator.count }} laporan)</small>
-        <nav>
-            <ul class="pagination pagination-sm mb-0">
-                {% if page_obj.has_previous %}
-                <li class="page-item"><a class="page-link" href="?page=1{% if current_status %}&status={{ current_status }}{% endif %}{% if current_room %}&room={{ current_room }}{% endif %}">&laquo;</a></li>
-                <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if current_status %}&status={{ current_status }}{% endif %}{% if current_room %}&room={{ current_room }}{% endif %}">{{ page_obj.previous_page_number }}</a></li>
-                {% endif %}
-                <li class="page-item active"><span class="page-link">{{ page_obj.number }}</span></li>
-                {% if page_obj.has_next %}
-                <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}{% if current_status %}&status={{ current_status }}{% endif %}{% if current_room %}&room={{ current_room }}{% endif %}">{{ page_obj.next_page_number }}</a></li>
-                <li class="page-item"><a class="page-link" href="?page={{ page_obj.paginator.num_pages }}{% if current_status %}&status={{ current_status }}{% endif %}{% if current_room %}&room={{ current_room }}{% endif %}">&raquo;</a></li>
-                {% endif %}
-            </ul>
-        </nav>
-    </div>
-    {% else %}
-    <div class="card-footer-clean bg-white border-0 d-flex justify-content-between align-items-center py-3">
-        <small class="text-muted">Menampilkan semua data ({{ page_obj.paginator.count }} laporan)</small>
-    </div>
+    <nav aria-label="Halaman laporan kerusakan" class="mt-6 flex flex-wrap items-center justify-between gap-3 text-sm">
+      <p class="text-ink-soft tabular-nums">
+        Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }} ({{ page_obj.paginator.count }} laporan)
+      </p>
+      <div class="flex items-center gap-2">
+        {% if page_obj.has_previous %}
+          <a href="?page={{ page_obj.previous_page_number }}{% if current_status %}&status={{ current_status|urlencode }}{% endif %}{% if current_room %}&room={{ current_room|urlencode }}{% endif %}" class="inline-flex min-h-11 items-center rounded-control bg-white px-4 font-bold text-enamel shadow-[inset_0_0_0_2px_#17409C] hover:bg-porcelain">
+            Sebelumnya
+          </a>
+        {% endif %}
+        {% if page_obj.has_next %}
+          <a href="?page={{ page_obj.next_page_number }}{% if current_status %}&status={{ current_status|urlencode }}{% endif %}{% if current_room %}&room={{ current_room|urlencode }}{% endif %}" class="inline-flex min-h-11 items-center rounded-control bg-white px-4 font-bold text-enamel shadow-[inset_0_0_0_2px_#17409C] hover:bg-porcelain">
+            Berikutnya
+          </a>
+        {% endif %}
+      </div>
+    </nav>
     {% endif %}
+  {% else %}
+    <div class="mt-6">
+      {% if current_status or current_room %}
+        {% include "partials/empty_state.html" with heading="Tidak ada laporan yang cocok." body="Ubah filter status atau kamar untuk melihat laporan lainnya." action_label="Reset filter" action_href=ticket_list_url %}
+      {% else %}
+        {% include "partials/empty_state.html" with heading="Belum ada laporan kerusakan." body="Keluhan atau permintaan perbaikan dari penghuni akan muncul di sini." %}
+      {% endif %}
+    </div>
+  {% endif %}
 </div>
 {% endblock %}

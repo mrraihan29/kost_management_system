@@ -15,7 +15,7 @@ class StaffCreationForm(UserCreationForm):
         queryset=KostLocation.objects.all(),
         required=True,
         label="Tugaskan di Lokasi",
-        widget=forms.Select(attrs={"class": "form-select shadow-none border-secondary"}),
+        widget=forms.Select(),
     )
 
     class Meta(UserCreationForm.Meta):  # pyright: ignore[reportAttributeAccessIssue]  (django-types omits Meta)
@@ -24,9 +24,6 @@ class StaffCreationForm(UserCreationForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Styling field bawaan UserCreationForm
-        for field in self.fields:
-            self.fields[field].widget.attrs.update({"class": "form-control-clean"})
 
     def save(self, commit=True):
         user = super().save(commit=False)
@@ -48,7 +45,7 @@ class StaffUpdateForm(forms.ModelForm):
         queryset=KostLocation.objects.all(),
         required=True,
         label="Tugaskan di Lokasi",
-        widget=forms.Select(attrs={"class": "form-select shadow-none border-secondary"}),
+        widget=forms.Select(),
     )
 
     class Meta:
@@ -63,11 +60,6 @@ class StaffUpdateForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        for field in self.fields:
-            if field != "is_active":
-                self.fields[field].widget.attrs.update({"class": "form-control-clean"})
-            else:
-                self.fields[field].widget.attrs.update({"class": "form-check-input"})
 
         # Pre-fill lokasi dari AdminProfile
         if self.instance and hasattr(self.instance, "admin_profile"):

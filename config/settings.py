@@ -255,29 +255,15 @@ if not DEBUG:
 CONTENT_SECURITY_POLICY = {
     "DIRECTIVES": {
         "default-src": ["'self'"],
-        "script-src": [
-            "'self'",
-            "cdn.jsdelivr.net",
-            "'unsafe-inline'",  # Diperlukan untuk onclick/onsubmit handlers
-        ],
-        "style-src": [
-            "'self'",
-            "cdn.jsdelivr.net",
-            "cdnjs.cloudflare.com",
-            "'unsafe-inline'",  # Bootstrap uses inline styles
-        ],
-        "font-src": [
-            "'self'",
-            "cdnjs.cloudflare.com",  # FontAwesome fonts
-        ],
-        "img-src": [
-            "'self'",
-            "data:",  # Untuk inline images/icons
-        ],
+        "script-src": ["'self'", "'unsafe-inline'"],
+        "style-src": ["'self'", "'unsafe-inline'"],
+        "font-src": ["'self'"],
+        "img-src": ["'self'", "data:"],
         "connect-src": ["'self'"],
-        "frame-ancestors": ["'none'"],  # Setara X-Frame-Options: DENY
+        "object-src": ["'none'"],
+        "frame-ancestors": ["'none'"],
         "base-uri": ["'self'"],
-        "form-action": ["'self'", "https://wa.me"],  # WhatsApp links
+        "form-action": ["'self'"],
     },
 }
 

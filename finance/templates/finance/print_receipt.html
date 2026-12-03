@@ -3,308 +3,105 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-    <meta charset="UTF-8">
-    <title>Kwitansi #{{ invoice.id }}</title>
-    <!-- Font Formal: Merriweather untuk kesan dokumen resmi -->
-    <link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700;900&family=Courier+Prime&display=swap" rel="stylesheet">
-    <style>
-        /* Reset & Base */
-        body {
-            background-color: #525659; /* Abu-abu gelap ala PDF Viewer */
-            font-family: 'Merriweather', serif;
-            margin: 0;
-            padding: 40px;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            min-height: 100vh;
-        }
-
-        /* Kotak Kwitansi (Ukuran A5 Landscape) */
-        .receipt-box {
-            background-color: white;
-            width: 210mm; /* Lebar A5 Landscape (setara lebar A4 Portrait) */
-            height: 148mm; /* Tinggi A5 Landscape */
-            padding: 10mm 15mm; /* Margin dalam */
-            box-sizing: border-box;
-            border: 1px solid #ddd;
-            position: relative;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-            overflow: hidden; /* Mencegah elemen keluar */
-        }
-
-        /* --- HEADER --- */
-        .header {
-            border-bottom: 3px double #333;
-            padding-bottom: 15px;
-            margin-bottom: 25px;
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-end;
-        }
-
-        .brand img {
-            height: 60px; /* Ukuran Logo */
-            margin-bottom: 5px;
-        }
-        
-        .brand-text {
-            font-size: 10pt;
-            color: #666;
-            line-height: 1.2;
-        }
-
-        .meta {
-            text-align: right;
-        }
-
-        .receipt-label {
-            font-family: 'Courier Prime', monospace;
-            font-size: 16pt;
-            font-weight: 900;
-            letter-spacing: 3px;
-            border: 2px solid #000;
-            padding: 5px 15px;
-            display: inline-block;
-            margin-bottom: 8px;
-            background: #fff;
-        }
-
-        .meta-info {
-            font-size: 10pt;
-            font-weight: bold;
-            line-height: 1.4;
-        }
-
-        /* --- CONTENT --- */
-        .content {
-            font-size: 11pt;
-            line-height: 1.8;
-            position: relative;
-            z-index: 2; /* Di atas watermark */
-        }
-
-        .row {
-            display: flex;
-            margin-bottom: 8px;
-            align-items: baseline;
-        }
-
-        .label {
-            width: 160px;
-            font-weight: bold;
-            color: #222;
-        }
-
-        .value {
-            flex: 1;
-            border-bottom: 1px dotted #999;
-            position: relative;
-            padding-left: 10px;
-            color: #000;
-        }
-
-        /* Kotak Uang */
-        .amount-container {
-            margin-top: 15px;
-            margin-left: 160px; /* Sejajar dengan value di atas */
-            display: inline-block;
-            position: relative;
-        }
-
-        .amount-box {
-            background-color: #fcfcfc;
-            border: 2px dashed #7E321E; /* Warna Terracotta */
-            color: #7E321E;
-            padding: 10px 30px;
-            font-size: 18pt;
-            font-weight: 900;
-            border-radius: 8px;
-            min-width: 200px;
-            text-align: center;
-        }
-
-        /* --- FOOTER --- */
-        .footer {
-            position: absolute;
-            bottom: 15mm;
-            left: 15mm;
-            right: 15mm;
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-end;
-        }
-
-        .notes {
-            font-size: 8pt;
-            color: #777;
-            font-style: italic;
-            width: 50%;
-        }
-
-        .signature {
-            text-align: center;
-            width: 180px;
-        }
-        
-        .sign-place { font-size: 9pt; margin-bottom: 5px; }
-        .sign-role { font-size: 8pt; margin-top: 2px; }
-        .sign-line {
-            border-bottom: 1px solid #000;
-            margin-top: 50px; /* Ruang Tanda Tangan */
-            font-weight: bold;
-        }
-
-        /* --- WATERMARK LUNAS --- */
-        .stamp-lunas {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%) rotate(-15deg);
-            color: rgba(46, 125, 50, 0.15); /* Hijau Transparan */
-            font-size: 70pt;
-            font-weight: 900;
-            border: 6px solid rgba(46, 125, 50, 0.15);
-            padding: 5px 40px;
-            border-radius: 15px;
-            text-transform: uppercase;
-            font-family: sans-serif;
-            pointer-events: none; /* Klik tembus ke bawah */
-            z-index: 1;
-        }
-
-        /* --- TOMBOL PRINT (Layar Saja) --- */
-        .no-print {
-            position: fixed;
-            top: 20px;
-            right: 20px;
-            z-index: 9999;
-            display: flex;
-            gap: 10px;
-        }
-        
-        .btn {
-            padding: 10px 20px;
-            border-radius: 5px;
-            text-decoration: none;
-            font-family: sans-serif;
-            font-weight: bold;
-            font-size: 14px;
-            cursor: pointer;
-            border: none;
-            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
-        }
-
-        .btn-primary { background: #4338CA; color: white; }
-        .btn-primary:hover { background: #3730A3; }
-        
-        .btn-secondary { background: #6B7280; color: white; }
-        .btn-secondary:hover { background: #4B5563; }
-
-        /* --- KHUSUS MODE CETAK (PRINT) --- */
-        @media print {
-            body { 
-                background: none; 
-                padding: 0; 
-                margin: 0;
-                display: block;
-            }
-            .receipt-box {
-                box-shadow: none;
-                border: none; /* Hilangkan border saat print agar bersih */
-                width: 100%;
-                height: 100%; /* Full page */
-                margin: 0;
-                padding: 0; /* Reset padding biar diatur @page */
-                transform: scale(1); /* Pastikan skala normal */
-            }
-            .no-print { display: none !important; }
-            
-            /* Paksa ukuran kertas A5 Landscape */
-            @page {
-                size: A5 landscape;
-                margin: 10mm; /* Margin kertas fisik */
-            }
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kwitansi #INV-{{ invoice.id }} · Evy Kost</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
 </head>
-<body>
+<body class="min-h-screen bg-porcelain px-4 py-6 font-sans text-ink antialiased print:bg-white print:p-0">
+  <div class="mx-auto mb-4 flex max-w-[148mm] flex-wrap items-center justify-end gap-3 print:hidden">
+    <a
+      href="{% url 'invoice_list' %}"
+      class="inline-flex min-h-11 items-center justify-center rounded-control bg-white px-5 text-sm font-bold text-enamel shadow-[inset_0_0_0_2px_#17409C] transition-colors hover:bg-porcelain"
+    >
+      Kembali
+    </a>
+    <button
+      type="button"
+      id="print-receipt-btn"
+      class="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-control bg-enamel px-5 text-sm font-bold text-white transition-colors hover:bg-enamel-deep"
+    >
+      Cetak / Simpan PDF
+    </button>
+  </div>
 
-    <!-- Tombol Navigasi -->
-    <div class="no-print">
-        <button onclick="window.print()" class="btn btn-primary">🖨️ Cetak / Simpan PDF</button>
-        <a href="{% url 'invoice_list' %}" class="btn btn-secondary">Kembali</a>
+  <main class="receipt-sheet relative mx-auto flex flex-col justify-between overflow-hidden rounded-surface border border-rule bg-white p-6 shadow-surface sm:p-8 print:rounded-none print:border-0 print:p-0 print:shadow-none">
+    <div
+      aria-hidden="true"
+      class="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-12 select-none border-4 border-paid/20 px-6 py-2 text-5xl font-black tracking-widest text-paid/15"
+    >
+      LUNAS
     </div>
 
-    <!-- Kertas Kwitansi -->
-    <div class="receipt-box">
-        
-        <!-- Watermark -->
-        <div class="stamp-lunas">LUNAS</div>
-
-        <!-- Header -->
-        <div class="header">
-            <div class="brand">
-                <!-- Logo Gambar -->
-                <img src="{% static 'img/logo.png' %}" alt="EVY KOST">
-                <div class="brand-text">
-                    Management System<br>
-                    {{ invoice.contract.room.kost_location.address }}
-                </div>
-            </div>
-            <div class="meta">
-                <div class="receipt-label">KWITANSI</div>
-                <div class="meta-info">
-                    <div>No: #INV-{{ invoice.id }}</div>
-                    <!-- Tanggal Bayar/Verifikasi -->
-                    <div>Tgl: {% if payment %}{{ payment.verified_at|date:"j F Y" }}{% else %}{% now "j F Y" %}{% endif %}</div>
-                </div>
-            </div>
+    <div class="relative z-10 space-y-6">
+      <header class="sign-plate flex flex-wrap items-center justify-between gap-4 rounded-surface bg-enamel px-5 py-4 text-white">
+        <div class="flex items-center gap-3">
+          <img
+            src="{% static 'img/logo.png' %}"
+            alt="Logo Evy Kost"
+            width="44"
+            height="44"
+            class="h-11 w-11 rounded-control bg-white p-1 object-contain"
+          >
+          <div>
+            <p class="text-xs font-semibold text-white/85">Evy Kost Management</p>
+            <p class="text-lg font-extrabold leading-tight">{{ invoice.contract.room.kost_location.name }}</p>
+            <p class="text-xs text-white/80">{{ invoice.contract.room.kost_location.address }}</p>
+          </div>
         </div>
-
-        <!-- Isi -->
-        <div class="content">
-            <div class="row">
-                <div class="label">Telah terima dari</div>
-                <div class="value">
-                    <strong>{{ invoice.contract.tenant.full_name }}</strong>
-                </div>
-            </div>
-            <div class="row">
-                <div class="label">Untuk Pembayaran</div>
-                <div class="value">
-                    <!-- Format: Sewa Kost Ancol Kamar A-101 -->
-                    Sewa {{ invoice.contract.room.kost_location.name }} Kamar <strong>{{ invoice.contract.room.room_number }}</strong>
-                    <br>
-                    <span style="font-size: 9pt; color: #555;">
-                        Periode: {{ invoice.billing_period_start|date:"j F Y" }} s/d {{ invoice.due_date|date:"j F Y" }}
-                    </span>
-                </div>
-            </div>
-            
-            <!-- Kotak Uang -->
-            <div class="amount-container">
-                <div class="amount-box">
-                    {{ invoice.total_amount|rupiah }}
-                </div>
-            </div>
+        <div class="text-right">
+          <h1 class="inline-block rounded-control border border-white/60 px-3 py-1 text-sm font-extrabold tracking-widest">KWITANSI</h1>
+          <p class="mt-1.5 text-xs font-bold tabular-nums">No: #INV-{{ invoice.id }}</p>
+          <p class="text-xs text-white/90 tabular-nums">
+            Tgl: {% if payment %}{{ payment.verified_at|date:"j F Y" }}{% else %}{% now "j F Y" %}{% endif %}
+          </p>
         </div>
+      </header>
 
-        <!-- Footer -->
-        <div class="footer">
-            <div class="notes">
-                *Kwitansi ini adalah bukti pembayaran yang sah dan digenerate otomatis oleh sistem Evy Kost.
-            </div>
-            <div class="signature">
-                <div class="sign-place">{{ invoice.contract.room.kost_location.name }}, {% now "j F Y" %}</div>
-                <div style="font-size: 9pt; margin-bottom: 30px;">Diterima Oleh,</div>
-                
-                <div class="sign-line">{{ admin_name }}</div>
-                <div class="sign-role">Admin Pengelola</div>
-            </div>
+      <dl class="divide-y divide-rule text-sm">
+        <div class="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:gap-4">
+          <dt class="w-40 shrink-0 font-semibold text-ink-soft">Telah terima dari</dt>
+          <dd class="font-bold text-ink">{{ invoice.contract.tenant.full_name }}</dd>
         </div>
+        <div class="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:gap-4">
+          <dt class="w-40 shrink-0 font-semibold text-ink-soft">Untuk pembayaran</dt>
+          <dd class="text-ink">
+            <span class="font-semibold">Sewa {{ invoice.contract.room.kost_location.name }} Kamar {{ invoice.contract.room.room_number }}</span>
+            <span class="mt-0.5 block text-xs text-ink-soft tabular-nums">
+              Periode {{ invoice.billing_period_start|date:"j F Y" }} s/d {{ invoice.due_date|date:"j F Y" }}
+            </span>
+          </dd>
+        </div>
+        <div class="flex flex-col gap-1 py-3 sm:flex-row sm:items-baseline sm:gap-4">
+          <dt class="w-40 shrink-0 font-semibold text-ink-soft">Status</dt>
+          <dd class="font-bold text-paid">Lunas</dd>
+        </div>
+      </dl>
 
+      <div class="border-y-2 border-dashed border-enamel bg-porcelain px-5 py-4 text-center">
+        <p class="text-xs font-semibold uppercase tracking-wide text-ink-soft">Jumlah dibayar</p>
+        <p class="mt-1 text-2xl font-extrabold text-ink tabular-nums">{{ invoice.total_amount|rupiah }}</p>
+      </div>
     </div>
 
+    <footer class="relative z-10 mt-8 flex items-end justify-between gap-6 border-t border-rule pt-5">
+      <p class="max-w-[16rem] text-xs text-ink-soft">
+        Kwitansi ini merupakan bukti pembayaran sah yang diterbitkan oleh sistem Evy Kost Management.
+      </p>
+      <div class="w-44 shrink-0 text-center text-xs">
+        <p class="text-ink-soft tabular-nums">{{ invoice.contract.room.kost_location.name }}, {% now "j F Y" %}</p>
+        <p class="mt-1 text-ink-soft">Diterima oleh,</p>
+        <p class="mt-10 border-b border-ink pb-1 font-bold text-ink">{{ admin_name }}</p>
+        <p class="mt-1 text-ink-soft">Admin Pengelola</p>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+  (function () {
+    const btn = document.getElementById("print-receipt-btn");
+    if (btn) btn.addEventListener("click", () => window.print());
+  })();
+  </script>
 </body>
 </html>

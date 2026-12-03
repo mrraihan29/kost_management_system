@@ -2,8 +2,6 @@
 {% load finance_extras l10n %}
 
 {% block title %}Tagihan {{ invoice.contract.tenant.full_name }} · {{ invoice.billing_period_start|date:"F Y" }}{% endblock %}
-{% block legacy_styles %}{% endblock %}
-{% block legacy_scripts %}{% endblock %}
 
 {% block content %}
 {% url 'invoice_list' as invoice_list_url %}

@@ -155,22 +155,17 @@ class OperationCostForm(forms.ModelForm):
             "proof_file",
         ]
         widgets = {
-            "kost_location": forms.Select(
-                attrs={"class": "form-select shadow-none border-secondary"}
-            ),
-            "category": forms.Select(attrs={"class": "form-select shadow-none border-secondary"}),
-            "amount": forms.NumberInput(
-                attrs={"class": "form-control-clean", "placeholder": "Contoh: 50000"}
-            ),
-            "incurred_date": forms.DateInput(attrs={"class": "form-control-clean", "type": "date"}),
+            "kost_location": forms.Select(),
+            "category": forms.Select(),
+            "amount": forms.NumberInput(attrs={"placeholder": "Contoh: 50000"}),
+            "incurred_date": forms.DateInput(attrs={"type": "date"}),
             "description": forms.Textarea(
                 attrs={
-                    "class": "form-control-clean",
                     "rows": 3,
                     "placeholder": "Keterangan pengeluaran...",
                 }
             ),
-            "proof_file": forms.FileInput(attrs={"class": "form-control-clean"}),
+            "proof_file": forms.FileInput(),
         }
         labels = {
             "kost_location": "Lokasi Kost",
@@ -224,7 +219,7 @@ class ReportFilterForm(forms.Form):
     year = forms.ChoiceField(
         choices=[],
         label="Tahun",
-        widget=forms.Select(attrs={"class": "form-select shadow-none border-secondary"}),
+        widget=forms.Select(),
     )
 
     kost_location = forms.ModelChoiceField(
@@ -232,7 +227,7 @@ class ReportFilterForm(forms.Form):
         required=False,
         label="Filter Lokasi (Opsional)",
         empty_label="-- Semua Lokasi --",
-        widget=forms.Select(attrs={"class": "form-select shadow-none border-secondary"}),
+        widget=forms.Select(),
     )
 
     def __init__(self, *args, **kwargs):

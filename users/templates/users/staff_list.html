@@ -1,66 +1,57 @@
-{% extends 'base.html' %}
-{% load static %}
+{% extends "base.html" %}
 
 {% block title %}Kelola Staff{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
+{% url 'staff_add' as staff_add_url %}
+<div class="max-w-5xl">
+  <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
-        <h2 class="brand-font mb-1" style="color: var(--color-text-main);">Kelola Staff</h2>
-        <p class="text-muted small mb-0">Manajemen akun admin penjaga kost</p>
+      <h1 class="text-2xl font-bold leading-tight text-ink">Kelola staff</h1>
+      <p class="mt-1 text-sm text-ink-soft">Manajemen akun admin penjaga kost.</p>
     </div>
-    <a href="{% url 'staff_add' %}" class="btn btn-ink shadow-sm">
-        <i class="fas fa-user-plus me-2"></i>Tambah Admin Baru
-    </a>
-</div>
+    {% include "partials/button.html" with label="Tambah staff" variant="primary" href=staff_add_url %}
+  </div>
 
-<div class="card-paper overflow-hidden">
-    <div class="table-responsive">
-        <table class="table align-middle mb-0 table-hover">
-            <thead style="background-color: var(--color-primary-light);">
-                <tr>
-                    <th class="ps-4 py-3 small fw-bold text-uppercase" style="color: var(--color-primary);">Username</th>
-                    <th class="py-3 small fw-bold text-uppercase" style="color: var(--color-primary);">Nama Lengkap</th>
-                    <th class="py-3 small fw-bold text-uppercase" style="color: var(--color-primary);">Lokasi Tugas</th>
-                    <th class="py-3 small fw-bold text-uppercase" style="color: var(--color-primary);">Status</th>
-                    <th class="pe-4 py-3 small fw-bold text-uppercase text-end" style="color: var(--color-primary);">Aksi</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for staff in staffs %}
-                <tr style="border-bottom: 1px solid var(--color-border);">
-                    <td class="ps-4 fw-bold">{{ staff.username }}</td>
-                    <td>{{ staff.first_name }} {{ staff.last_name }}</td>
-                    <td>
-                        {% if staff.admin_profile.assigned_location %}
-                            <span class="badge bg-light text-dark border border-secondary">
-                                <i class="fas fa-map-marker-alt me-1 text-danger"></i>
-                                {{ staff.admin_profile.assigned_location.name }}
-                            </span>
-                        {% else %}
-                            <span class="text-danger small">Belum Ditugaskan</span>
-                        {% endif %}
-                    </td>
-                    <td>
-                        {% if staff.is_active %}
-                            <span class="badge-pill badge-success">Aktif</span>
-                        {% else %}
-                            <span class="badge-pill badge-danger">Non-Aktif</span>
-                        {% endif %}
-                    </td>
-                    <td class="pe-4 text-end">
-                        <a href="{% url 'staff_edit' staff.pk %}" class="btn btn-sm btn-ink-outline" title="Edit Staff">
-                            <i class="fas fa-edit"></i>
-                        </a>
-                    </td>
-                </tr>
-                {% empty %}
-                <tr>
-                    <td colspan="5" class="text-center py-5 text-muted">Belum ada staff admin.</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+  {% if staffs %}
+    <ul class="mt-6 divide-y divide-rule rounded-surface bg-white shadow-surface" aria-label="Daftar staff">
+      {% for staff in staffs %}
+      <li class="flex flex-col gap-4 p-4 sm:p-5 md:flex-row md:items-center md:justify-between">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <p class="text-base font-bold text-ink">{{ staff.username }}</p>
+            {% if staff.is_active %}
+              <span class="rounded-md bg-porcelain px-2.5 py-0.5 text-xs font-bold text-paid">Aktif</span>
+            {% else %}
+              <span class="rounded-md bg-late-wash px-2.5 py-0.5 text-xs font-bold text-late-heading">Non-aktif</span>
+            {% endif %}
+          </div>
+          <p class="mt-0.5 text-sm text-ink-soft">
+            {% if staff.first_name or staff.last_name %}{{ staff.first_name }} {{ staff.last_name }} · {% endif %}
+            {% if staff.admin_profile.assigned_location %}
+              {{ staff.admin_profile.assigned_location.name }}
+            {% else %}
+              <span class="font-semibold text-late-heading">Belum ditugaskan</span>
+            {% endif %}
+          </p>
+        </div>
+
+        <div class="flex items-center justify-end">
+          <a
+            href="{% url 'staff_edit' staff.pk %}"
+            aria-label="Edit staff {{ staff.username }}"
+            class="inline-flex min-h-11 items-center justify-center rounded-control bg-white px-4 text-sm font-bold text-enamel shadow-[inset_0_0_0_2px_#17409C] transition-colors hover:bg-porcelain"
+          >
+            Edit
+          </a>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="mt-6">
+      {% include "partials/empty_state.html" with heading="Belum ada staff." body="Tambahkan akun staff admin dan tugaskan ke lokasi kost yang dikelola." action_label="Tambah staff" action_href=staff_add_url %}
     </div>
+  {% endif %}
 </div>
 {% endblock %}
