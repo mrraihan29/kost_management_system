@@ -276,51 +276,48 @@ CONTENT_SECURITY_POLICY = {
 
 
 # ──────────────────────────────────────────────
-# SEC-12: Audit Logging Configuration
+# SEC-12: Structured Stdout Logging (EKM-35)
 # ──────────────────────────────────────────────
-
-LOG_DIR = os.path.join(BASE_DIR, "logs")
-os.makedirs(LOG_DIR, exist_ok=True)
 
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "formatters": {
-        "security_fmt": {
-            "format": "[{asctime}] {levelname} {name} | {message}",
-            "style": "{",
-            "datefmt": "%Y-%m-%d %H:%M:%S",
+        "json": {
+            "()": "config.logging.JsonLogFormatter",
         },
     },
     "handlers": {
-        "security_file": {
+        "stdout": {
             "level": "INFO",
-            "class": "logging.handlers.RotatingFileHandler",
-            "filename": os.path.join(LOG_DIR, "security.log"),
-            "maxBytes": 5 * 1024 * 1024,  # 5MB per file
-            "backupCount": 5,  # Simpan 5 file lama
-            "formatter": "security_fmt",
-        },
-        "console": {
-            "level": "WARNING",
             "class": "logging.StreamHandler",
-            "formatter": "security_fmt",
+            "stream": "ext://sys.stdout",
+            "formatter": "json",
         },
+    },
+    "root": {
+        "handlers": ["stdout"],
+        "level": "WARNING",
     },
     "loggers": {
         "security": {
-            "handlers": ["security_file", "console"],
+            "handlers": ["stdout"],
             "level": "INFO",
             "propagate": False,
         },
         "axes": {
-            "handlers": ["security_file"],
+            "handlers": ["stdout"],
             "level": "INFO",
             "propagate": False,
         },
         "django.security": {
-            "handlers": ["security_file", "console"],
+            "handlers": ["stdout"],
             "level": "INFO",
+            "propagate": False,
+        },
+        "django": {
+            "handlers": ["stdout"],
+            "level": "WARNING",
             "propagate": False,
         },
     },

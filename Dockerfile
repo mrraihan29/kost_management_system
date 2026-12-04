@@ -31,19 +31,16 @@ COPY . /app/
 RUN sh scripts/tailwind.sh && rm -rf /app/.bin
 RUN python manage.py collectstatic --noinput --ignore input.css
 
-# 7. Direktori logs (SEC-12: audit logging; pindah ke stdout di EKM-35)
-RUN mkdir -p /app/logs
-
-# 8. Healthcheck bawaan Docker (Coolify otomatis baca)
+# 7. Healthcheck bawaan Docker (Coolify otomatis baca)
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD curl -f http://localhost:8000/health/ || exit 1
 
-# 9. SEC-16: migrasi sekali di entrypoint, lalu Gunicorn (non-root user)
+# 8. SEC-16: migrasi sekali di entrypoint, lalu Gunicorn (non-root user)
 COPY entrypoint.sh /app/entrypoint.sh
 RUN chmod +x /app/entrypoint.sh \
  && useradd --create-home --shell /bin/sh appuser \
  && mkdir -p /app/media \
- && chown -R appuser:appuser /app/logs /app/staticfiles /app/media
+ && chown -R appuser:appuser /app/staticfiles /app/media
 USER appuser
 ENTRYPOINT ["/app/entrypoint.sh"]
 CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3"]

@@ -112,6 +112,7 @@
               >
                 Edit
               </a>
+              {% if request.user.is_superuser %}
               <form method="post" action="{% url 'tenant_delete' tenant.pk %}">
                 {% csrf_token %}
                 <button
@@ -124,6 +125,7 @@
                   Hapus
                 </button>
               </form>
+              {% endif %}
             {% endif %}
           {% endwith %}
         </div>
@@ -224,7 +226,7 @@
       if (!sourceForm) return;
       event.preventDefault();
       const name = trigger.getAttribute("data-delete-name") || "penghuni ini";
-      delSummary.textContent = "Hapus data " + name + " beserta seluruh riwayat kontrak dan tagihannya?";
+      delSummary.textContent = "Hapus permanen data " + name + " beserta foto KTP, kontrak, tagihan, bukti pembayaran, dan laporan kerusakan?";
       delForm.setAttribute("action", sourceForm.getAttribute("action") || "");
       delDialog.showModal();
     });

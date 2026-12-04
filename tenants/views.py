@@ -25,6 +25,7 @@ from users.otp import StaffOTPRequiredMixin, staff_otp_required
 from .forms import OnboardingForm, TenantForm
 from .models import Tenant, TenantContract
 from .onboarding import TenantData, can_staff_onboard_tenant, onboard
+from .retention import purge_tenant
 
 ONBOARDING_SESSION_KEY = "onboarded_confirmation"
 
@@ -240,6 +241,17 @@ class TenantUpdateView(StaffOTPRequiredMixin, SuccessMessageMixin, UpdateView):
         context["btn_text"] = "Update Data"
         return context
 
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        changed = ", ".join(form.changed_data) or "none"
+        log_action(
+            self.request,
+            "TENANT_UPDATED",
+            f"Tenant #{self.kwargs['pk']}",
+            f"Fields: {changed}",
+        )
+        return response
+
 
 @staff_otp_required
 def tenant_checkout_confirm(request: HttpRequest, pk: int) -> HttpResponse:
@@ -302,12 +314,16 @@ def tenant_checkout(request, pk):
 @staff_otp_required
 def tenant_delete(request, pk):
     """
-    Hapus Data Penghuni (B-CRUD-01)
-    Hanya bisa jika tidak punya kontrak aktif dan tidak ada invoice unpaid
+    Hapus Data Penghuni (Owner-only early delete / UU 27/2022 right to erasure).
+    Hanya bisa jika dilakukan oleh Owner dan tidak punya kontrak aktif / tagihan unpaid.
     """
     tenant = get_scoped_or_404(
         Tenant.objects.all(), request.user, "contracts__room__kost_location", pk=pk
     )
+
+    if not request.user.is_superuser:
+        messages.error(request, "Hanya Pemilik yang dapat menghapus data penghuni.")
+        return redirect("tenant_list")
 
     # Cek apakah punya kontrak aktif
     if tenant.contracts.filter(is_active=True).exists():
@@ -328,8 +344,14 @@ def tenant_delete(request, pk):
         return redirect("tenant_list")
 
     tenant_name = tenant.full_name
-    tenant.delete()
-    # SEC-12: Audit log deletion
-    log_action(request, "TENANT_DELETED", f"Tenant #{pk}", f"Name: {tenant_name}")
+    purge = purge_tenant(tenant)
+    # SEC-12: Audit log deletion (counts only, no PII)
+    log_action(
+        request,
+        "TENANT_DELETED",
+        f"Tenant #{pk}",
+        f"contracts={purge.contracts_deleted} invoices={purge.invoices_deleted} "
+        f"payments={purge.payments_deleted} files={purge.files_deleted}",
+    )
     messages.success(request, f"Data penghuni '{tenant_name}' berhasil dihapus.")
     return redirect("tenant_list")
