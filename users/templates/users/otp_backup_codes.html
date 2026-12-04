@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block title %}Simpan Kode Cadangan{% endblock %}
+
+{% block content %}
+<div class="mx-auto mt-6 max-w-lg rounded-surface bg-white p-6 shadow-surface sm:p-8">
+  <div class="text-center">
+    <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-paid text-white">
+      <svg class="h-7 w-7" aria-hidden="true"><use href="#m-paid"/></svg>
+    </div>
+    <h1 class="mt-4 text-2xl font-bold leading-tight text-ink">Simpan kode cadangan Anda</h1>
+    <p class="mt-2 text-sm text-ink-soft">
+      Perangkat 2FA sudah aktif. Simpan 8 kode cadangan di bawah di tempat aman; kode ini <strong>hanya ditampilkan sekali</strong> dan masing-masing hanya berlaku satu kali.
+    </p>
+  </div>
+
+  <ol class="mt-6 grid grid-cols-2 gap-2.5 rounded-control bg-porcelain p-4 font-mono text-sm font-bold text-ink tabular-nums">
+    {% for code in backup_codes %}
+      <li class="rounded-md bg-white px-3 py-2 text-center select-all">{{ code }}</li>
+    {% endfor %}
+  </ol>
+
+  <div class="mt-6">
+    {% include "partials/button.html" with label="Lanjut ke beranda" variant="primary" href=next_url full=True %}
+  </div>
+</div>
+{% endblock %}

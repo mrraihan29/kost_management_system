@@ -1,143 +1,310 @@
+"""Idempotent synthetic seed data generator for local dev and staging benchmarks (R-005)."""
+
 import random
-from faker import Faker
-from django.core.management.base import BaseCommand
-from django.utils import timezone
-from django.contrib.auth import get_user_model
-
-# Import yang sudah diperbaiki
-from core.models import KostLocation, Room
-from users.models import AdminProfile 
-from tenants.models import Tenant, TenantContract
-from finance.models import Invoice, Payment
-from dateutil.relativedelta import relativedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal
+from typing import Any
 
-User = get_user_model()
-fake = Faker(['id_ID']) 
+from dateutil.relativedelta import relativedelta
+from django.conf import settings
+from django.core.management.base import BaseCommand, CommandError, CommandParser
+from django.db import transaction
+from django.utils import timezone
+from faker import Faker
+
+from core.models import KostLocation, Room
+from finance.models import ElectricityReading, Invoice, Payment
+from tenants.models import MaintenanceTicket, Tenant, TenantContract
+
+_DEFAULT_LOCATIONS: list[tuple[str, str, Decimal, str, bool, int]] = [
+    (
+        "Kost Ancol",
+        "Jl. Pasir Putih, Ancol",
+        Decimal("1500.00"),
+        KostLocation.BillingMode.PER_ROOM_CYCLE.value,
+        True,
+        40,
+    ),
+    (
+        "Kost Kana",
+        "Jl. Dago Pakar, Bandung",
+        Decimal("1700.00"),
+        KostLocation.BillingMode.SIMULTANEOUS.value,
+        False,
+        6,
+    ),
+    (
+        "Kost UNS",
+        "Jl. Ir Sutami, Solo",
+        Decimal("1300.00"),
+        KostLocation.BillingMode.SIMULTANEOUS.value,
+        False,
+        22,
+    ),
+]
+
 
 class Command(BaseCommand):
-    help = 'Mengisi database dengan data dummy AKURAT (Ancol=40, Kana=6, UNS=22)'
+    help = "Seed synthetic kost locations, rooms, contracts, and monthly invoices."
 
-    def handle(self, *args, **kwargs):
-        self.stdout.write("Memulai Seeding Data Akurat...")
+    def add_arguments(self, parser: CommandParser) -> None:
+        parser.add_argument("--locations", type=int, default=3, help="Number of kost locations.")
+        parser.add_argument(
+            "--rooms",
+            type=int,
+            default=None,
+            help="Rooms per location (defaults to legacy counts 40/6/22).",
+        )
+        parser.add_argument(
+            "--months", type=int, default=1, help="Months of invoices per active contract."
+        )
+        parser.add_argument("--seed", type=int, default=42, help="PRNG seed for reproducibility.")
+        parser.add_argument(
+            "--force-staging",
+            action="store_true",
+            help="Allow running when DEBUG=False (staging benchmark only).",
+        )
 
-        # SEC-15: TIDAK lagi auto-create superuser dengan password hardcoded.
-        # Buat superuser secara manual: python manage.py createsuperuser
-        if not User.objects.filter(is_superuser=True).exists():
-            self.stdout.write(self.style.WARNING(
-                "   ! Belum ada superuser. Buat manual: python manage.py createsuperuser"
-            ))
-
-        # 2. Definisi Data Real (Nama, Alamat, Tarif, JUMLAH KAMAR)
-        locations_config = [
-            {
-                'name': 'Kost Ancol', 
-                'addr': 'Jl. Pasir Putih, Ancol', 
-                'rate': 1500, 
-                'room_count': 40  # Sesuai Realita
-            },
-            {
-                'name': 'Kost Kana', 
-                'addr': 'Jl. Dago Pakar, Bandung', 
-                'rate': 1700, 
-                'room_count': 6   # Sesuai Realita
-            },
-            {
-                'name': 'Kost UNS', 
-                'addr': 'Jl. Ir Sutami, Solo', 
-                'rate': 1300, 
-                'room_count': 22  # Sesuai Realita
-            },
-        ]
-        
-        # 3. Loop per Lokasi Konfigurasi
-        for config in locations_config:
-            # Buat Lokasi
-            loc_obj, created = KostLocation.objects.get_or_create(
-                name=config['name'],
-                defaults={
-                    'address': config['addr'], 
-                    'electricity_rate_per_kwh': config['rate']
-                }
+    def handle(self, *args: Any, **options: Any) -> None:
+        if not settings.DEBUG and not options["force_staging"]:
+            raise CommandError(
+                "Refusing to run seed_data when DEBUG=False. Pass --force-staging on staging."
             )
-            self.stdout.write(f"   Processing Lokasi: {loc_obj.name} ({config['room_count']} Kamar)...")
 
-            # Buat Kamar Sesuai Jumlah (room_count)
-            for i in range(1, config['room_count'] + 1):
-                # Format Nomor Kamar: Huruf Depan + Nomor (A-101, K-101, U-101)
-                prefix = config['name'][5] # Ambil huruf setelah "Kost "
-                room_num = f"{prefix}-{100+i}" 
-                
-                Room.objects.get_or_create(
-                    kost_location=loc_obj,
-                    room_number=room_num,
-                    defaults={'price_monthly': Decimal(random.choice([1000000, 1500000, 2000000]))}
+        num_locations: int = max(1, int(options["locations"]))
+        rooms_override: int | None = int(options["rooms"]) if options["rooms"] is not None else None
+        months: int = max(1, int(options["months"]))
+        seed_val: int = int(options["seed"])
+
+        rng = random.Random(seed_val)
+        fake = Faker(["id_ID"])
+        fake.seed_instance(seed_val)
+
+        with transaction.atomic():
+            locations = self._ensure_locations_and_rooms(num_locations, rooms_override, rng)
+            empty_rooms = list(
+                Room.objects.filter(kost_location__in=locations, contracts__isnull=True)
+                .select_related("kost_location")
+                .order_by("pk")
+            )
+            if not empty_rooms:
+                self.stdout.write(self.style.WARNING("All rooms already occupied; skipping."))
+                return
+
+            target_occupied = min(int(len(empty_rooms) * 0.8) or len(empty_rooms), len(empty_rooms))
+            chosen_rooms = rng.sample(empty_rooms, target_occupied)
+            self._seed_contracts_and_invoices(chosen_rooms, months, rng, fake)
+
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Seeded {num_locations} locations, {Room.objects.count()} total rooms, "
+                f"{target_occupied} new contracts x {months} months."
+            )
+        )
+
+    def _ensure_locations_and_rooms(
+        self,
+        num_locations: int,
+        rooms_override: int | None,
+        rng: random.Random,
+    ) -> list[KostLocation]:
+        locations: list[KostLocation] = []
+        new_rooms: list[Room] = []
+        prices = [Decimal("1000000"), Decimal("1500000"), Decimal("2000000")]
+
+        for idx in range(num_locations):
+            if idx < len(_DEFAULT_LOCATIONS):
+                name, addr, rate, mode, bills_elec, default_count = _DEFAULT_LOCATIONS[idx]
+                prefix = name.split()[-1][0].upper()
+            else:
+                name = f"Kost Lokasi {idx + 1}"
+                addr = f"Jl. Contoh No. {idx + 1}"
+                rate = Decimal("1500.00")
+                mode = KostLocation.BillingMode.SIMULTANEOUS.value
+                bills_elec = False
+                default_count = 20
+                prefix = f"L{idx + 1}"
+
+            loc, _ = KostLocation.objects.get_or_create(
+                name=name,
+                defaults={
+                    "address": addr,
+                    "electricity_rate_per_kwh": rate,
+                    "billing_mode": mode,
+                    "bills_electricity": bills_elec,
+                },
+            )
+            locations.append(loc)
+
+            count = rooms_override if rooms_override is not None else default_count
+            existing_nums = set(
+                Room.objects.filter(kost_location=loc).values_list("room_number", flat=True)
+            )
+            for r_idx in range(1, count + 1):
+                room_num = f"{prefix}-{100 + r_idx}"
+                if room_num not in existing_nums:
+                    new_rooms.append(
+                        Room(
+                            kost_location=loc,
+                            room_number=room_num,
+                            price_monthly=rng.choice(prices),
+                            is_token_electricity=not loc.bills_electricity,
+                        )
+                    )
+
+        if new_rooms:
+            Room.objects.bulk_create(new_rooms)
+        return locations
+
+    def _seed_contracts_and_invoices(
+        self,
+        rooms: list[Room],
+        months: int,
+        rng: random.Random,
+        fake: Faker,
+    ) -> None:
+        today = timezone.localdate()
+        now = timezone.now()
+        tz = timezone.get_current_timezone()
+
+        tenants = Tenant.objects.bulk_create(
+            [
+                Tenant(
+                    full_name=fake.name(),
+                    phone_number=fake.phone_number()[:20],
+                    emergency_contact_phone=fake.phone_number()[:20],
+                )
+                for _ in rooms
+            ]
+        )
+
+        used_pins = set(TenantContract.objects.values_list("payment_pin", flat=True))
+        contracts_to_create: list[TenantContract] = []
+        for room, tenant in zip(rooms, tenants, strict=True):
+            pin = self._next_pin(rng, used_pins)
+            cycle_day = (
+                rng.randint(1, 28)
+                if room.kost_location.billing_mode == KostLocation.BillingMode.PER_ROOM_CYCLE.value
+                else 1
+            )
+            start_date = (today - relativedelta(months=months)).replace(day=cycle_day)
+            contracts_to_create.append(
+                TenantContract(
+                    tenant=tenant,
+                    room=room,
+                    start_date=start_date,
+                    monthly_rent_amount=room.price_monthly,
+                    payment_pin=pin,
+                    is_active=True,
+                )
+            )
+        contracts = TenantContract.objects.bulk_create(contracts_to_create)
+
+        invoices_to_create: list[Invoice] = []
+        meter_specs: list[tuple[int, int, Decimal]] = []  # (start_kwh, end_kwh, rate)
+        for contract in contracts:
+            is_metered = not contract.room.is_token_electricity
+            rate = contract.room.kost_location.electricity_rate_per_kwh
+            for offset in range(months - 1, -1, -1):
+                period = (today - relativedelta(months=offset)).replace(
+                    day=min(contract.start_date.day, 28)
+                )
+                due_date = period + timedelta(days=10)
+                if offset > 0:
+                    status = "LUNAS" if rng.random() < 0.9 else "TELAT_BAYAR"
+                else:
+                    status = rng.choices(
+                        ["LUNAS", "BELUM_LUNAS", "MENUNGGU_VERIFIKASI", "TELAT_BAYAR"],
+                        weights=[45, 30, 15, 10],
+                        k=1,
+                    )[0]
+                    if period > today and status == "TELAT_BAYAR":
+                        status = "BELUM_LUNAS"
+
+                elec_amount = Decimal("0")
+                if is_metered and (
+                    status in ("LUNAS", "MENUNGGU_VERIFIKASI") or rng.random() < 0.8
+                ):
+                    kwh = rng.randint(40, 140)
+                    elec_amount = Decimal(kwh) * rate
+                    meter_specs.append((1000, 1000 + kwh, rate))
+                else:
+                    meter_specs.append((0, 0, Decimal("0")))
+
+                invoices_to_create.append(
+                    Invoice(
+                        contract=contract,
+                        billing_period_start=period,
+                        due_date=due_date,
+                        base_rent_amount=contract.monthly_rent_amount,
+                        electricity_bill_amount=elec_amount,
+                        total_amount=contract.monthly_rent_amount + elec_amount,
+                        billing_period_year=period.year,
+                        billing_period_month=period.month,
+                        status=status,
+                    )
                 )
 
-        self.stdout.write("   + Semua Kamar berhasil dibuat sesuai jumlah real.")
+        invoices = Invoice.objects.bulk_create(invoices_to_create)
 
-        # 4. Buat Penghuni & Kontrak (Isi 80% dari total kamar yang ada)
-        # C-DB-03: Hanya kamar yang belum punya kontrak (idempotent)
-        all_rooms = list(Room.objects.filter(contracts__isnull=True))
-        total_rooms = Room.objects.count()
-        
-        if not all_rooms:
-            self.stdout.write(self.style.WARNING("   Semua kamar sudah terisi. Skip pembuatan tenant."))
-            self.stdout.write(self.style.SUCCESS(f"SEEDING AKURAT SELESAI! Total {total_rooms} Kamar, 0 Penghuni baru."))
-            return
-        
-        target_tenants = min(int(total_rooms * 0.8), len(all_rooms))
-        occupied_rooms = random.sample(all_rooms, target_tenants)
+        readings: list[ElectricityReading] = []
+        payments: list[Payment] = []
+        for inv, (m_start, m_end, m_rate) in zip(invoices, meter_specs, strict=True):
+            if m_end > m_start:
+                readings.append(
+                    ElectricityReading(
+                        invoice=inv,
+                        meter_reading_start=m_start,
+                        meter_reading_end=m_end,
+                        rate_per_kwh=m_rate,
+                        calculated_amount=inv.electricity_bill_amount,
+                    )
+                )
+            if inv.status == "LUNAS":
+                verified_dt = min(
+                    datetime.combine(inv.billing_period_start + timedelta(days=3), time(10, 0), tz),
+                    now,
+                )
+                payments.append(
+                    Payment(
+                        invoice=inv,
+                        payment_proof_file="payment_proofs/seed.png",
+                        status="APPROVED",
+                        verified_at=verified_dt,
+                    )
+                )
+            elif inv.status == "MENUNGGU_VERIFIKASI":
+                payments.append(
+                    Payment(
+                        invoice=inv,
+                        payment_proof_file="payment_proofs/seed.png",
+                        status="PENDING",
+                    )
+                )
 
-        self.stdout.write(f"   + Mengisi {target_tenants} penghuni ke dalam kamar...")
+        if readings:
+            ElectricityReading.objects.bulk_create(readings)
+        if payments:
+            Payment.objects.bulk_create(payments)
 
-        for room in occupied_rooms:
-            # Buat Tenant
-            tenant = Tenant.objects.create(
-                full_name=fake.name(),
-                phone_number=fake.phone_number(),
-                emergency_contact_phone=fake.phone_number()
-            )
+        # Seed a few pending maintenance tickets across contracts for realistic work queue
+        ticket_contracts = contracts[: min(9, len(contracts))]
+        MaintenanceTicket.objects.bulk_create(
+            [
+                MaintenanceTicket(
+                    contract=c,
+                    title=f"Perbaikan ringan kamar {c.room.room_number}",
+                    description="Laporan uji skala dari seed_data.",
+                    status="PENDING",
+                )
+                for c in ticket_contracts
+            ]
+        )
 
-            # Buat Kontrak
-            months_ago = random.randint(1, 5)
-            start_date = timezone.now().date() - relativedelta(months=months_ago)
-            
-            contract = TenantContract.objects.create(
-                tenant=tenant,
-                room=room,
-                start_date=start_date,
-                monthly_rent_amount=room.price_monthly
-            )
-
-            # 5. Buat Tagihan Bulan Ini
-            today = timezone.now().date()
-            billing_start = today.replace(day=start_date.day) 
-            
-            # Handle tanggal invalid (misal tgl 31 di bulan Feb)
-            # (Simple logic: jika error, majukan ke tgl 1 atau 28)
-            try:
-                billing_start = today.replace(day=start_date.day)
-            except ValueError:
-                billing_start = today.replace(day=28)
-
-            due_date = billing_start + relativedelta(days=10)
-
-            # Random Status
-            status_pilihan = ['BELUM_LUNAS', 'MENUNGGU_VERIFIKASI', 'LUNAS', 'TELAT_BAYAR']
-            chosen_status = random.choices(status_pilihan, weights=[30, 10, 50, 10], k=1)[0]
-            
-            # Jika tanggal tagihan > hari ini (belum mulai), status pasti BELUM_LUNAS
-            if billing_start > today:
-                chosen_status = 'BELUM_LUNAS'
-
-            Invoice.objects.create(
-                contract=contract,
-                billing_period_start=billing_start,
-                due_date=due_date,
-                base_rent_amount=contract.monthly_rent_amount,
-                total_amount=contract.monthly_rent_amount,
-                status=chosen_status
-            )
-
-        self.stdout.write(self.style.SUCCESS(f"SEEDING AKURAT SELESAI! Total {total_rooms} Kamar, {target_tenants} Penghuni."))
+    @staticmethod
+    def _next_pin(rng: random.Random, used_pins: set[str]) -> str:
+        while True:
+            pin = f"{rng.randrange(1_000_000):06d}"
+            if pin not in used_pins:
+                used_pins.add(pin)
+                return pin

@@ -1,80 +1,84 @@
-{% extends 'base.html' %}
+{% extends "base.html" %}
 {% load static %}
 
-{% block title %}Masuk Admin{% endblock %}
+{% block title %}Masuk Pengelola{% endblock %}
 
 {% block content %}
-<!-- Container Penuh Layar -->
-<div class="container-fluid d-flex align-items-center justify-content-center" style="min-height: 100vh; background-color: #F3F4F6;">
-    
-    <div class="col-md-4 col-lg-3"> <!-- Ukuran Kartu Pas -->
-        
-        <!-- KARTU LOGIN -->
-        <div class="card shadow-lg border-0 rounded-4" style="overflow: hidden;">
-            <div class="card-body p-5">
-                
-                <!-- Logo & Header -->
-                <div class="text-center mb-4">
-                    <img src="{% static 'img/logo.png' %}" alt="EKM Logo" class="mb-3" style="height: 70px; width: auto;">
-                    <h4 class="brand-font mb-1" style="color: var(--color-primary); font-weight: 800;">Admin Panel</h4>
-                    <p class="text-muted small">Evy Kost Management</p>
-                </div>
+<div class="mx-auto flex min-h-[calc(100vh-4rem)] max-w-md flex-col justify-center">
+  <section class="overflow-hidden rounded-surface bg-white shadow-surface">
+    <header class="sign-plate bg-enamel px-6 py-5 text-center text-white">
+      <img
+        src="{% static 'img/logo.png' %}"
+        alt="Logo Evy Kost"
+        width="56"
+        height="56"
+        class="mx-auto h-14 w-14 rounded-control bg-white p-1 object-contain"
+      >
+      <p class="mt-2.5 text-sm text-white/90">Evy Kost Management</p>
+      <h1 class="mt-0.5 text-2xl font-extrabold tracking-tight">Masuk pengelola</h1>
+    </header>
 
-                <!-- Form Login -->
-                <form method="post">
-                    {% csrf_token %}
-                    
-                    <!-- Alert Error -->
-                    {% if form.errors %}
-                        <div class="alert alert-danger d-flex align-items-center p-2 mb-3 small" role="alert" style="background-color: #FEE2E2; border: none; color: #B91C1C; border-radius: 8px;">
-                            <i class="fas fa-exclamation-circle me-2"></i>
-                            <div>Username/Password salah.</div>
-                        </div>
-                    {% endif %}
+    <form method="post" action="" class="space-y-5 p-6">
+      {% csrf_token %}
 
-                    <!-- Input Username -->
-                    <div class="mb-3">
-                        <label for="id_username" class="form-label small fw-bold text-muted">Username</label>
-                        <div class="input-group">
-                            <span class="input-group-text bg-white border-end-0 text-muted ps-3">
-                                <i class="fas fa-user"></i>
-                            </span>
-                            <input type="text" name="username" class="form-control border-start-0 ps-2 shadow-none" id="id_username" placeholder="namauser" required style="border-left: none;">
-                        </div>
-                    </div>
+      {% if form.errors %}
+        {% include "partials/message.html" with tags="error" text="Username atau password salah. Periksa kembali lalu coba lagi." %}
+      {% endif %}
 
-                    <!-- Input Password -->
-                    <div class="mb-4">
-                        <label for="id_password" class="form-label small fw-bold text-muted">Password</label>
-                        <div class="input-group">
-                            <span class="input-group-text bg-white border-end-0 text-muted ps-3">
-                                <i class="fas fa-lock"></i>
-                            </span>
-                            <input type="password" name="password" class="form-control border-start-0 ps-2 shadow-none" id="id_password" placeholder="••••••" required style="border-left: none;">
-                        </div>
-                    </div>
+      {% include "partials/text_field.html" with id="id_username" name="username" label="Username" value=form.username.value|default_if_none:"" placeholder="Contoh: admin_ancol" autocomplete="username" raw_identifier=True required=True %}
 
-                    <!-- Tombol Login -->
-                    <div class="d-grid">
-                        <button type="submit" class="btn btn-primary py-2 fw-bold shadow-sm" style="background-color: var(--color-primary); border: none;">
-                            Masuk <i class="fas fa-sign-in-alt ms-2"></i>
-                        </button>
-                    </div>
-                </form>
-            </div>
-            
-            <!-- Footer Kartu -->
-            <div class="card-footer text-center py-3 border-0" style="background-color: #f9fafb;">
-                <small class="text-muted">Butuh bantuan? Hubungi Super Admin.</small>
-            </div>
+      <div>
+        <label for="id_password" class="block text-sm font-semibold text-ink">Password</label>
+        <div class="mt-1.5 flex items-stretch gap-2">
+          <input
+            id="id_password"
+            name="password"
+            type="password"
+            autocomplete="current-password"
+            required
+            class="block min-h-12 min-w-0 flex-1 rounded-control border-2 border-outline bg-white px-4 text-base text-ink placeholder:text-ink-soft hover:border-ink-soft"
+          >
+          <button
+            type="button"
+            id="toggle-password-btn"
+            aria-pressed="false"
+            aria-controls="id_password"
+            class="inline-flex min-h-12 shrink-0 cursor-pointer items-center justify-center rounded-control bg-white px-4 text-sm font-bold text-enamel shadow-[inset_0_0_0_2px_#17409C] transition-colors hover:bg-porcelain"
+          >
+            Tampilkan
+          </button>
         </div>
-        <!-- AKHIR KARTU -->
+      </div>
 
-        <!-- Copyright Luar -->
-        <div class="text-center mt-4 text-muted small">
-            &copy; 2025 Evy Kost Management v1.0
-        </div>
+      <button
+        type="submit"
+        class="inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-control bg-enamel px-5 font-bold text-white transition-colors hover:bg-enamel-deep"
+      >
+        Masuk
+      </button>
+    </form>
 
-    </div>
+    <footer class="border-t border-rule px-6 py-4 text-center text-sm text-ink-soft">
+      <a href="{% url 'home' %}" class="inline-flex min-h-11 items-center font-semibold text-enamel underline underline-offset-4 hover:text-enamel-deep">
+        Kembali ke beranda
+      </a>
+    </footer>
+  </section>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  const input = document.getElementById("id_password");
+  const btn = document.getElementById("toggle-password-btn");
+  if (!input || !btn) return;
+  btn.addEventListener("click", () => {
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    btn.setAttribute("aria-pressed", show ? "true" : "false");
+    btn.textContent = show ? "Sembunyikan" : "Tampilkan";
+  });
+})();
+</script>
 {% endblock %}

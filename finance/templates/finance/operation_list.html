@@ -1,102 +1,143 @@
-{% extends 'base.html' %}
-{% load static %}
-{% load humanize %}
+{% extends "base.html" %}
+{% load finance_extras %}
 
-{% block title %}Biaya Operasional{% endblock %}
+{% block title %}Pengeluaran{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-center mb-4">
+{% url 'operation_add' as operation_add_url %}
+<div class="max-w-5xl">
+  <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
-        <h2 class="brand-font mb-1" style="color: var(--color-text-main);">Biaya Operasional</h2>
-        <p class="text-muted small mb-0">Catatan pengeluaran dan maintenance kost</p>
+      <h1 class="text-2xl font-bold leading-tight text-ink">Pengeluaran</h1>
+      <p class="mt-1 text-sm text-ink-soft">Catatan biaya operasional dan perawatan kost.</p>
     </div>
-    <a href="{% url 'operation_add' %}" class="btn btn-ink shadow-sm">
-        <i class="fas fa-plus me-2"></i>Catat Pengeluaran
-    </a>
-</div>
+    {% include "partials/button.html" with label="Catat pengeluaran" variant="primary" href=operation_add_url %}
+  </div>
 
-<!-- KARTU TOTAL -->
-<div class="row mb-4">
-    <div class="col-md-4">
-        <div class="card-paper bg-white p-4 border-start border-4 border-danger">
-            <h6 class="text-muted text-uppercase small fw-bold">Total Pengeluaran (Tercatat)</h6>
-            <h2 class="text-danger fw-bold mb-0 mt-2">Rp {{ total_expenses|intcomma }}</h2>
+  <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <section class="rounded-surface bg-white p-5 shadow-surface">
+      <p class="text-sm font-semibold text-ink-soft">Pengeluaran bulan ini</p>
+      <p class="mt-1 text-2xl font-extrabold text-ink tabular-nums">{{ monthly_expenses|rupiah }}</p>
+    </section>
+    <section class="rounded-surface bg-white p-5 shadow-surface">
+      <p class="text-sm font-semibold text-ink-soft">Total pengeluaran</p>
+      <p class="mt-1 text-2xl font-extrabold text-late-heading tabular-nums">{{ total_expenses|rupiah }}</p>
+    </section>
+  </div>
+
+  {% if costs %}
+    <ul class="mt-6 divide-y divide-rule rounded-surface bg-white shadow-surface" aria-label="Daftar pengeluaran">
+      {% for cost in costs %}
+      <li class="flex flex-col gap-4 p-4 sm:p-5 md:flex-row md:items-center md:justify-between">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="rounded-md bg-porcelain px-2.5 py-0.5 text-xs font-bold text-ink">{{ cost.get_category_display }}</span>
+            <span class="text-sm text-ink-soft tabular-nums">{{ cost.incurred_date|date:"j F Y" }} · {{ cost.kost_location.name }}</span>
+          </div>
+          <p class="mt-1.5 text-base font-semibold text-ink">{{ cost.description|truncatechars:80 }}</p>
         </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 md:justify-end">
+          <span class="text-base font-bold text-late-heading tabular-nums">{{ cost.amount|rupiah }}</span>
+          <div class="flex flex-wrap items-center gap-2">
+            {% if cost.proof_file %}
+              <a
+                href="{{ cost.proof_file.url }}"
+                target="_blank"
+                rel="noopener"
+                aria-label="Lihat nota {{ cost.get_category_display }} {{ cost.incurred_date|date:'j F Y' }}"
+                class="inline-flex min-h-11 items-center rounded-control px-3 text-sm font-semibold text-enamel underline underline-offset-4 hover:text-enamel-deep"
+              >
+                Nota
+              </a>
+            {% endif %}
+            <a
+              href="{% url 'operation_edit' cost.pk %}"
+              aria-label="Edit pengeluaran {{ cost.get_category_display }}"
+              class="inline-flex min-h-11 items-center justify-center rounded-control bg-white px-4 text-sm font-bold text-enamel shadow-[inset_0_0_0_2px_#17409C] transition-colors hover:bg-porcelain"
+            >
+              Edit
+            </a>
+            <form method="post" action="{% url 'operation_delete' cost.pk %}">
+              {% csrf_token %}
+              <button
+                type="submit"
+                data-delete-op-trigger
+                data-delete-op-label="{{ cost.get_category_display }} ({{ cost.amount|rupiah }})"
+                aria-label="Hapus pengeluaran {{ cost.get_category_display }}"
+                class="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-control px-3 text-sm font-semibold text-late underline underline-offset-4 hover:text-late-heading"
+              >
+                Hapus
+              </button>
+            </form>
+          </div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+
+    {% if page_obj.has_other_pages %}
+    <nav aria-label="Halaman pengeluaran" class="mt-6 flex flex-wrap items-center justify-between gap-3 text-sm">
+      <p class="text-ink-soft tabular-nums">
+        Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }} ({{ page_obj.paginator.count }} data)
+      </p>
+      <div class="flex items-center gap-2">
+        {% if page_obj.has_previous %}
+          <a href="?page={{ page_obj.previous_page_number }}" class="inline-flex min-h-11 items-center rounded-control bg-white px-4 font-bold text-enamel shadow-[inset_0_0_0_2px_#17409C] hover:bg-porcelain">
+            Sebelumnya
+          </a>
+        {% endif %}
+        {% if page_obj.has_next %}
+          <a href="?page={{ page_obj.next_page_number }}" class="inline-flex min-h-11 items-center rounded-control bg-white px-4 font-bold text-enamel shadow-[inset_0_0_0_2px_#17409C] hover:bg-porcelain">
+            Berikutnya
+          </a>
+        {% endif %}
+      </div>
+    </nav>
+    {% endif %}
+  {% else %}
+    <div class="mt-6">
+      {% include "partials/empty_state.html" with heading="Belum ada pengeluaran." body="Catat pengeluaran operasional atau perbaikan kost agar arus kas tercatat rapi." action_label="Catat pengeluaran" action_href=operation_add_url %}
     </div>
+  {% endif %}
 </div>
 
-<!-- TABEL PENGELUARAN -->
-<div class="card-paper overflow-hidden">
-    <div class="table-responsive">
-        <table class="table align-middle mb-0 table-hover">
-            <thead style="background-color: var(--color-primary-light);">
-                <tr>
-                    <th class="ps-4 py-3 text-uppercase small fw-bold" style="color: var(--color-primary);">Tanggal</th>
-                    <th class="py-3 text-uppercase small fw-bold" style="color: var(--color-primary);">Kategori</th>
-                    <th class="py-3 text-uppercase small fw-bold" style="color: var(--color-primary);">Keterangan</th>
-                    <th class="py-3 text-uppercase small fw-bold" style="color: var(--color-primary);">Lokasi</th>
-                    <th class="py-3 text-uppercase small fw-bold" style="color: var(--color-primary);">Jumlah</th>
-                    <th class="pe-4 py-3 text-uppercase small fw-bold text-end" style="color: var(--color-primary);">Aksi</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for cost in costs %}
-                <tr style="border-bottom: 1px solid var(--color-border);">
-                    <td class="ps-4">{{ cost.incurred_date|date:"d M Y" }}</td>
-                    <td>
-                        <span class="badge bg-light text-dark border">{{ cost.get_category_display }}</span>
-                    </td>
-                    <td class="text-muted small">{{ cost.description|truncatechars:50 }}</td>
-                    <td class="small fw-bold">{{ cost.kost_location.name }}</td>
-                    <td class="fw-bold text-danger">Rp {{ cost.amount|intcomma }}</td>
-                    <td class="pe-4 text-end">
-                        {% if cost.proof_file %}
-                            <a href="{{ cost.proof_file.url }}" target="_blank" class="btn btn-sm btn-ink-outline" title="Lihat Nota">
-                                <i class="fas fa-receipt"></i>
-                            </a>
-                        {% endif %}
-                        <a href="{% url 'operation_edit' cost.pk %}" class="btn btn-sm btn-ink-outline" title="Edit">
-                            <i class="fas fa-edit"></i>
-                        </a>
-                        <form method="post" action="{% url 'operation_delete' cost.pk %}" style="display:inline;">
-                            {% csrf_token %}
-                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Hapus"
-                                onclick="return confirm('Yakin hapus pengeluaran ini?')">
-                                <i class="fas fa-trash"></i>
-                            </button>
-                        </form>
-                    </td>
-                </tr>
-                {% empty %}
-                <tr>
-                    <td colspan="6" class="text-center py-5 text-muted">Belum ada data pengeluaran.</td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-    <!-- Pagination -->
-    {% if page_obj.has_other_pages %}
-    <div class="card-footer-clean bg-white border-0 d-flex justify-content-between align-items-center py-3">
-        <small class="text-muted">Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }} ({{ page_obj.paginator.count }} data)</small>
-        <nav>
-            <ul class="pagination pagination-sm mb-0">
-                {% if page_obj.has_previous %}
-                <li class="page-item"><a class="page-link" href="?page=1">&laquo;</a></li>
-                <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}">{{ page_obj.previous_page_number }}</a></li>
-                {% endif %}
-                <li class="page-item active"><span class="page-link">{{ page_obj.number }}</span></li>
-                {% if page_obj.has_next %}
-                <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}">{{ page_obj.next_page_number }}</a></li>
-                <li class="page-item"><a class="page-link" href="?page={{ page_obj.paginator.num_pages }}">&raquo;</a></li>
-                {% endif %}
-            </ul>
-        </nav>
-    </div>
-    {% else %}
-    <div class="card-footer-clean bg-white border-0 d-flex justify-content-between align-items-center py-3">
-        <small class="text-muted">Menampilkan semua data ({{ page_obj.paginator.count }} data)</small>
-    </div>
-    {% endif %}
-</div>
+<dialog id="delete-operation-dialog" aria-labelledby="delete-op-title" class="m-auto w-[min(calc(100%-2rem),26rem)] rounded-surface bg-white p-6 text-ink shadow-surface">
+  <h2 id="delete-op-title" class="text-xl font-bold leading-snug text-ink">Hapus pengeluaran?</h2>
+  <p id="delete-op-summary" class="mt-2 text-base text-ink-soft"></p>
+  <form id="delete-op-form" method="post" action="" class="mt-6 flex flex-wrap justify-end gap-3">
+    {% csrf_token %}
+    <button type="button" id="delete-op-cancel" autofocus class="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-control bg-white px-5 font-bold text-enamel shadow-[inset_0_0_0_2px_#17409C] transition-colors hover:bg-porcelain">
+      Batal
+    </button>
+    <button type="submit" class="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-control bg-enamel px-5 font-bold text-white transition-colors hover:bg-enamel-deep">
+      Hapus data
+    </button>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  const dialog = document.getElementById("delete-operation-dialog");
+  const form = document.getElementById("delete-op-form");
+  const summary = document.getElementById("delete-op-summary");
+  const cancelBtn = document.getElementById("delete-op-cancel");
+  if (!dialog || !dialog.showModal || !form || !summary || !cancelBtn) return;
+
+  document.addEventListener("click", (event) => {
+    const trigger = event.target instanceof Element ? event.target.closest("[data-delete-op-trigger]") : null;
+    if (!trigger) return;
+    const sourceForm = trigger.closest("form");
+    if (!sourceForm) return;
+    event.preventDefault();
+    summary.textContent = "Hapus catatan " + (trigger.getAttribute("data-delete-op-label") || "pengeluaran ini") + " secara permanen?";
+    form.setAttribute("action", sourceForm.getAttribute("action") || "");
+    dialog.showModal();
+  });
+
+  cancelBtn.addEventListener("click", () => dialog.close());
+})();
+</script>
 {% endblock %}

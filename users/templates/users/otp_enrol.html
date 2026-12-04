@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+
+{% block title %}Aktifkan Verifikasi 2 Langkah{% endblock %}
+
+{% block content %}
+<div class="mx-auto flex min-h-[calc(100vh-4rem)] max-w-md flex-col justify-center">
+  <section class="overflow-hidden rounded-surface bg-white shadow-surface">
+    <header class="sign-plate bg-enamel px-6 py-5 text-center text-white">
+      <p class="text-sm text-white/90">Evy Kost Management</p>
+      <h1 class="mt-0.5 text-2xl font-extrabold tracking-tight">Aktifkan verifikasi 2 langkah</h1>
+    </header>
+
+    <div class="space-y-5 p-6">
+      <p class="text-sm text-ink-soft">
+        Pindai kode QR di bawah memakai aplikasi autentikator (Google Authenticator, 1Password, atau Authy), lalu masukkan kode 6 digit untuk mengonfirmasi.
+      </p>
+
+      <div class="flex flex-col items-center gap-3 border-y border-rule py-4">
+        <img
+          src="{{ qr_uri }}"
+          alt="Kode QR untuk aplikasi autentikator"
+          width="176"
+          height="176"
+          class="h-44 w-44 rounded-control border border-rule bg-white p-2"
+        >
+        <div class="text-center">
+          <p class="text-xs font-semibold text-ink-soft">Atau masukkan kunci manual:</p>
+          <code class="mt-1 inline-block select-all rounded-md bg-porcelain px-3 py-1.5 font-mono text-sm font-bold tracking-wider text-ink">{{ secret_b32 }}</code>
+        </div>
+      </div>
+
+      <form method="post" action="" class="space-y-4">
+        {% csrf_token %}
+        {% if next_url %}
+          <input type="hidden" name="next" value="{{ next_url }}">
+        {% endif %}
+
+        {% if error %}
+          {% include "partials/message.html" with tags="error" text=error %}
+        {% endif %}
+
+        <div>
+          <label for="id_token" class="block text-sm font-semibold text-ink">Kode 6 digit</label>
+          <p id="id_token-hint" class="mt-1 text-sm text-ink-soft">
+            Masukkan 6 angka yang tampil di aplikasi autentikator Anda.
+          </p>
+          <input
+            id="id_token"
+            name="token"
+            type="text"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            pattern="\d{6}"
+            maxlength="6"
+            placeholder="000000"
+            required
+            aria-describedby="{% if error %}id_token-err {% endif %}id_token-hint"
+            {% if error %}aria-invalid="true"{% endif %}
+            class="mt-1.5 block min-h-12 w-full rounded-control border-2 px-4 text-center font-mono text-xl font-bold tracking-[0.35em] text-ink tabular-nums placeholder:tracking-normal placeholder:font-sans placeholder:text-base placeholder:font-normal placeholder:text-ink-soft {% if error %}border-late bg-white{% else %}border-outline bg-white hover:border-ink-soft{% endif %}"
+          >
+          {% if error %}
+            <p id="id_token-err" class="mt-1.5 text-sm font-semibold text-late-heading">{{ error }}</p>
+          {% endif %}
+        </div>
+
+        <button
+          type="submit"
+          class="inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-control bg-enamel px-5 font-bold text-white transition-colors hover:bg-enamel-deep"
+        >
+          Aktifkan 2FA
+        </button>
+      </form>
+    </div>
+
+    <footer class="border-t border-rule px-6 py-4 text-center">
+      <form action="{% url 'logout' %}" method="post">
+        {% csrf_token %}
+        <button type="submit" class="inline-flex min-h-11 cursor-pointer items-center text-sm font-semibold text-enamel underline underline-offset-4 hover:text-enamel-deep">
+          Keluar dari akun
+        </button>
+      </form>
+    </footer>
+  </section>
+</div>
+{% endblock %}

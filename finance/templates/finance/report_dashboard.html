@@ -1,164 +1,190 @@
-{% extends 'base.html' %}
+{% extends "base.html" %}
 {% load static %}
-{% load humanize %}
+{% load finance_extras %}
 
 {% block title %}Laporan Keuangan{% endblock %}
 
 {% block content %}
-<!-- HEADER & FILTER -->
-<div class="d-flex flex-column flex-md-row justify-content-between align-items-center mb-4">
+<div class="max-w-6xl">
+  <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
-        <h2 class="brand-font mb-1" style="color: var(--color-text-main);">Laporan Keuangan</h2>
-        <p class="text-muted small mb-0">Analisis: <strong>{{ location_label }} - Tahun {{ year }}</strong></p>
+      <h1 class="text-2xl font-bold leading-tight text-ink">Laporan keuangan</h1>
+      <p class="mt-1 text-sm text-ink-soft">{{ location_label }} · Tahun {{ year }}</p>
     </div>
-    <div class="d-flex gap-2">
-        <a href="{% url 'export_finance_excel' %}?year={{ year }}&kost_location={{ form.kost_location.value|default:'' }}" class="btn btn-success shadow-sm">
-            <i class="fas fa-file-excel me-2"></i>Download Excel (.xlsx)
-        </a>
+    <a
+      href="{% url 'export_finance_excel' %}?year={{ year }}&kost_location={{ form.kost_location.value|default:'' }}"
+      class="inline-flex min-h-12 items-center justify-center rounded-control bg-white px-5 font-bold text-enamel shadow-[inset_0_0_0_2px_#17409C] transition-colors hover:bg-porcelain"
+    >
+      Unduh Excel (.xlsx)
+    </a>
+  </div>
+
+  <form method="get" action="" class="mt-6 flex flex-wrap items-end gap-4 rounded-surface bg-white p-4 shadow-surface sm:p-5">
+    <div class="min-w-[10rem]">
+      <label for="id_year" class="block text-sm font-semibold text-ink">Tahun laporan</label>
+      <select
+        id="id_year"
+        name="year"
+        class="mt-1.5 block min-h-12 w-full rounded-control border-2 border-outline bg-white px-4 text-base text-ink tabular-nums hover:border-ink-soft"
+      >
+        {% for choice in form.year.field.choices %}
+          <option value="{{ choice.0 }}" {% if form.year.value|stringformat:"s" == choice.0|stringformat:"s" %}selected{% endif %}>{{ choice.1 }}</option>
+        {% endfor %}
+      </select>
     </div>
+
+    {% if request.user.is_superuser %}
+    <div class="min-w-[14rem] flex-1">
+      <label for="id_kost_location" class="block text-sm font-semibold text-ink">Lokasi kost</label>
+      <select
+        id="id_kost_location"
+        name="kost_location"
+        class="mt-1.5 block min-h-12 w-full rounded-control border-2 border-outline bg-white px-4 text-base text-ink hover:border-ink-soft"
+      >
+        {% for choice in form.kost_location.field.choices %}
+          <option value="{{ choice.0 }}" {% if form.kost_location.value|stringformat:"s" == choice.0|stringformat:"s" %}selected{% endif %}>{{ choice.1 }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% endif %}
+
+    {% include "partials/button.html" with label="Terapkan" variant="secondary" type="submit" %}
+  </form>
+
+  <div class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
+    <section class="rounded-surface bg-white p-5 shadow-surface">
+      <p class="text-sm font-semibold text-ink-soft">{{ income_label }}</p>
+      <p class="mt-1 text-2xl font-extrabold text-paid tabular-nums">{{ total_income|rupiah }}</p>
+    </section>
+    <section class="rounded-surface bg-white p-5 shadow-surface">
+      <p class="text-sm font-semibold text-ink-soft">Pengeluaran operasional</p>
+      <p class="mt-1 text-2xl font-extrabold text-late-heading tabular-nums">{{ total_expense|rupiah }}</p>
+    </section>
+    <section class="rounded-surface bg-white p-5 shadow-surface">
+      <p class="text-sm font-semibold text-ink-soft">Profit bersih</p>
+      <p class="mt-1 text-2xl font-extrabold text-enamel tabular-nums">{{ net_profit|rupiah }}</p>
+    </section>
+  </div>
+
+  <div class="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-[1.5fr_1fr]">
+    <section class="rounded-surface bg-white p-5 shadow-surface sm:p-6">
+      <h2 class="text-lg font-bold text-ink">Arus kas bulanan</h2>
+      <div class="mt-4">
+        <canvas id="trendChart" height="160" aria-label="Grafik arus kas bulanan tahun {{ year }}"></canvas>
+      </div>
+    </section>
+
+    <section class="rounded-surface bg-white p-5 shadow-surface sm:p-6">
+      <h2 class="text-lg font-bold text-ink">Rincian biaya</h2>
+      <div id="expense-chart-wrap" class="mt-4 flex min-h-[14rem] items-center justify-center">
+        <div class="w-full max-w-[16rem]">
+          <canvas id="expenseChart" aria-label="Grafik rincian biaya operasional"></canvas>
+        </div>
+      </div>
+    </section>
+  </div>
 </div>
 
-<!-- FILTER CARD -->
-<div class="card-paper mb-4 bg-light">
-    <div class="card-body-clean py-3">
-        <form method="get" class="row g-3 align-items-end">
-            <div class="col-md-3">
-                <label class="small fw-bold text-muted mb-1">Tahun Laporan</label>
-                {{ form.year }}
-            </div>
-            <!-- Tampilkan Lokasi hanya jika Superuser -->
-            {% if request.user.is_superuser %}
-            <div class="col-md-4">
-                <label class="small fw-bold text-muted mb-1">Lokasi Kost</label>
-                {{ form.kost_location }}
-            </div>
-            {% endif %}
-            <div class="col-md-2">
-                <button type="submit" class="btn btn-primary w-100">Terapkan Filter</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- RINGKASAN BIG NUMBERS -->
-<div class="row g-4 mb-4">
-    <div class="col-md-4">
-        <div class="card-paper p-4 border-start border-4 border-success h-100">
-            <h6 class="text-muted text-uppercase small fw-bold">Pemasukan (Omzet)</h6>
-            <h2 class="text-success fw-bold mb-0">Rp {{ total_income|intcomma }}</h2>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card-paper p-4 border-start border-4 border-danger h-100">
-            <h6 class="text-muted text-uppercase small fw-bold">Pengeluaran (Op)</h6>
-            <h2 class="text-danger fw-bold mb-0">Rp {{ total_expense|intcomma }}</h2>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="card-paper p-4 border-start border-4 border-primary h-100">
-            <h6 class="text-muted text-uppercase small fw-bold">Profit Bersih</h6>
-            <h2 class="text-primary fw-bold mb-0">Rp {{ net_profit|intcomma }}</h2>
-        </div>
-    </div>
-</div>
-
-<!-- GRAFIK VISUALISASI -->
-<div class="row g-4 mb-5">
-    <!-- GRAFIK 1: Trend Bulanan (Bar Chart) -->
-    <div class="col-md-8">
-        <div class="card-paper h-100">
-            <div class="card-header-clean">
-                <h5 class="mb-0 brand-font fs-6"><i class="fas fa-chart-bar me-2 text-muted"></i>Arus Kas Bulanan</h5>
-            </div>
-            <div class="card-body-clean">
-                <canvas id="trendChart" height="150"></canvas>
-            </div>
-        </div>
-    </div>
-    
-    <!-- GRAFIK 2: Komposisi Pengeluaran (Doughnut Chart) -->
-    <div class="col-md-4">
-        <div class="card-paper h-100">
-            <div class="card-header-clean">
-                <h5 class="mb-0 brand-font fs-6"><i class="fas fa-chart-pie me-2 text-muted"></i>Breakdown Biaya</h5>
-            </div>
-            <div class="card-body-clean d-flex align-items-center justify-content-center">
-                <div style="width: 100%; max-width: 250px;">
-                    <canvas id="expenseChart"></canvas>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- SEC-04: Data di-inject via json_script (aman dari XSS), bukan |safe -->
 {{ chart_labels|json_script:"chart-labels-data" }}
 {{ chart_income|json_script:"chart-income-data" }}
 {{ chart_expense|json_script:"chart-expense-data" }}
 {{ pie_data|json_script:"pie-data-data" }}
 {{ pie_labels|json_script:"pie-labels-data" }}
+{% endblock %}
 
-<!-- SCRIPT CHART.JS -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js" integrity="sha384-jb8JQMbMoBUzgWatfe6COACi2ljcDdZQ2OxczGA3bGNeWe+6DChMTBJemed7ZnvJ" crossorigin="anonymous"></script>
+{% block extra_scripts %}
+<script src="{% static 'vendor/chart.umd.min.js' %}"></script>
 <script>
-    // SEC-04: Ambil data dari json_script (aman dari XSS)
-    const chartLabels = JSON.parse(document.getElementById('chart-labels-data').textContent);
-    const chartIncome = JSON.parse(document.getElementById('chart-income-data').textContent);
-    const chartExpense = JSON.parse(document.getElementById('chart-expense-data').textContent);
-    const pieData = JSON.parse(document.getElementById('pie-data-data').textContent);
-    const pieLabels = JSON.parse(document.getElementById('pie-labels-data').textContent);
+(function () {
+  const chartLabels = JSON.parse(document.getElementById("chart-labels-data").textContent);
+  const chartIncome = JSON.parse(document.getElementById("chart-income-data").textContent);
+  const chartExpense = JSON.parse(document.getElementById("chart-expense-data").textContent);
+  const pieData = JSON.parse(document.getElementById("pie-data-data").textContent);
+  const pieLabels = JSON.parse(document.getElementById("pie-labels-data").textContent);
 
-    // 1. DATA CHART TREND
-    const ctxTrend = document.getElementById('trendChart').getContext('2d');
-    new Chart(ctxTrend, {
-        type: 'bar',
-        data: {
-            labels: chartLabels,
-            datasets: [
-                {
-                    label: 'Pemasukan',
-                    data: chartIncome,
-                    backgroundColor: '#386641',
-                    borderRadius: 4
-                },
-                {
-                    label: 'Pengeluaran',
-                    data: chartExpense,
-                    backgroundColor: '#BC4749',
-                    borderRadius: 4
-                }
-            ]
-        },
-        options: {
-            responsive: true,
-            plugins: { legend: { position: 'bottom' } },
-            scales: { y: { beginAtZero: true, grid: { color: '#f3f4f6' } }, x: { grid: { display: false } } }
-        }
-    });
+  function formatRupiah(value) {
+    const rounded = Math.round(Number(value) || 0);
+    const absStr = Math.abs(rounded).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return rounded < 0 ? `\u2212Rp ${absStr}` : `Rp ${absStr}`;
+  }
 
-    // 2. DATA CHART PIE (PENGELUARAN)
-    const ctxExpense = document.getElementById('expenseChart').getContext('2d');
-
-    if (pieData.length > 0) {
-        new Chart(ctxExpense, {
-            type: 'doughnut',
-            data: {
-                labels: pieLabels,
-                datasets: [{
-                    data: pieData,
-                    backgroundColor: ['#BC4749', '#DDA15E', '#6A994E', '#386641', '#111827'],
-                    borderWidth: 0
-                }]
-            },
-            options: {
-                responsive: true,
-                plugins: { 
-                    legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } 
-                }
+  const trendCanvas = document.getElementById("trendChart");
+  if (trendCanvas && typeof Chart !== "undefined") {
+    new Chart(trendCanvas.getContext("2d"), {
+      type: "bar",
+      data: {
+        labels: chartLabels,
+        datasets: [
+          {
+            label: "Pemasukan",
+            data: chartIncome,
+            backgroundColor: "#0F7A47",
+            borderRadius: 4
+          },
+          {
+            label: "Pengeluaran",
+            data: chartExpense,
+            backgroundColor: "#C8281E",
+            borderRadius: 4
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: { position: "bottom" },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => `${ctx.dataset.label}: ${formatRupiah(ctx.parsed.y)}`
             }
-        });
-    } else {
-        document.getElementById('expenseChart').parentElement.innerHTML = "<p class='text-muted text-center small my-5'>Belum ada data pengeluaran.</p>";
-    }
+          }
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            grid: { color: "#DDE2DD" },
+            ticks: { callback: (value) => formatRupiah(value) }
+          },
+          x: { grid: { display: false } }
+        }
+      }
+    });
+  }
+
+  const expenseCanvas = document.getElementById("expenseChart");
+  const expenseWrap = document.getElementById("expense-chart-wrap");
+  if (pieData.length > 0 && expenseCanvas && typeof Chart !== "undefined") {
+    new Chart(expenseCanvas.getContext("2d"), {
+      type: "doughnut",
+      data: {
+        labels: pieLabels,
+        datasets: [
+          {
+            data: pieData,
+            backgroundColor: ["#C8281E", "#E9A100", "#17409C", "#0F7A47", "#586472"],
+            borderWidth: 0
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 12 } } },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => `${ctx.label}: ${formatRupiah(ctx.parsed)}`
+            }
+          }
+        }
+      }
+    });
+  } else if (expenseWrap) {
+    expenseWrap.replaceChildren();
+    const emptyMsg = document.createElement("p");
+    emptyMsg.className = "text-center text-sm text-ink-soft";
+    emptyMsg.textContent = "Belum ada data pengeluaran.";
+    expenseWrap.appendChild(emptyMsg);
+  }
+})();
 </script>
 {% endblock %}

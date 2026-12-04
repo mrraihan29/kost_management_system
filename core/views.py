@@ -1,15 +1,31 @@
-from django.shortcuts import render, redirect, get_object_or_404
-from django.contrib.auth.decorators import login_required
-from finance.models import Invoice, Payment
-from finance.services import sync_overdue_invoice_statuses
-from tenants.models import TenantContract
-from core.models import Room, KostLocation
-from django.db.models import Sum, Prefetch
-from .forms import KostLocationForm, RoomForm
-from django.contrib import messages
-from django.utils import timezone
-from django.views.decorators.http import require_POST
 import re
+from decimal import Decimal
+from typing import cast
+
+from django.contrib import messages
+from django.db.models import Prefetch
+from django.forms import ModelChoiceField
+from django.http import Http404, HttpResponseForbidden
+from django.shortcuts import redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_POST
+
+from core import queue
+from core.models import OWNER_ONLY_LOCATION_FIELDS, KostLocation, Room
+from core.scoping import (
+    NoLocation,
+    effective_location,
+    get_scoped_or_404,
+    location_for,
+    scoped,
+)
+from finance import income
+from tenants.models import TenantContract
+from users.otp import staff_otp_required
+
+from .forms import KostLocationForm, KostLocationOwnerForm, RoomForm, audit_location_setting_changes
+
+
 # --- VIEW 1: LANDING PAGE (YANG HILANG) ---
 def home(request):
     """
@@ -17,190 +33,137 @@ def home(request):
     """
     # Jika user sudah login sebagai admin, langsung ke dashboard saja
     if request.user.is_authenticated:
-        return redirect('dashboard')
-        
-    return render(request, 'home.html')
+        return redirect("dashboard")
 
-# --- VIEW 2: DASHBOARD ADMIN ---
-@login_required(login_url='/accounts/login/')
+    return render(request, "home.html")
+
+
+# --- VIEW 2: OWNER / STAFF HOME ---
+@staff_otp_required
 def admin_dashboard(request):
-    """
-    Dashboard Utama (Dengan Filter Superuser & Peta Visual)
-    """
-    sync_overdue_invoice_statuses()
-
-    # Base Query
-    invoices = Invoice.objects.all()
-    rooms = Room.objects.all().order_by('room_number')
-    
-    # Data untuk Dropdown Filter (Hanya Superuser butuh ini)
-    all_locations = KostLocation.objects.all() if request.user.is_superuser else None
-    selected_location_id = request.GET.get('location') # Ambil dari URL ?location=1
-
-    # --- LOGIKA FILTER UTAMA ---
-    if not request.user.is_superuser:
-        # KONDISI 1: ADMIN BIASA (Dipaksa ke lokasinya)
-        if hasattr(request.user, 'admin_profile') and request.user.admin_profile.assigned_location:
-            user_location = request.user.admin_profile.assigned_location
-            invoices = invoices.filter(contract__room__kost_location=user_location)
-            rooms = rooms.filter(kost_location=user_location)
-            location_name = user_location.name
-        else:
-            invoices = invoices.none()
-            rooms = rooms.none()
-            location_name = "Tidak Ada Lokasi"
-    
-    else:
-        # KONDISI 2: SUPERUSER
-        if selected_location_id and selected_location_id != "":
-            # Jika Superuser MEMILIH lokasi tertentu
-            try:
-                location_obj = KostLocation.objects.get(id=selected_location_id)
-                invoices = invoices.filter(contract__room__kost_location=location_obj)
-                rooms = rooms.filter(kost_location=location_obj)
-                location_name = f"Lokasi: {location_obj.name}"
-            except (KostLocation.DoesNotExist, ValueError, TypeError):
-                location_name = "Semua Lokasi (Error ID)"
-        else:
-            # Default: Lihat Semua
-            location_name = "Semua Lokasi (Global)"
-
-    # --- HITUNG KPI (Otomatis menyesuaikan filter di atas) ---
-    total_pending = invoices.filter(status='MENUNGGU_VERIFIKASI').count()
-    total_overdue = invoices.filter(status='TELAT_BAYAR').count()
-    
-    # A-DATA-02 fix: Filter pemasukan bulan ini berdasarkan bulan & tahun saat ini
-    now = timezone.now()
-    income_this_month = invoices.filter(
-        status='LUNAS',
-        billing_period_start__month=now.month,
-        billing_period_start__year=now.year
-    ).aggregate(Sum('total_amount'))['total_amount__sum'] or 0
-
-    # --- DATA PETA VISUAL (FR-10) ---
-    # C-PERF-01 fix: Prefetch untuk menghindari N+1 queries
-    rooms = rooms.select_related('kost_location').prefetch_related(
-        Prefetch('contracts', queryset=TenantContract.objects.filter(is_active=True).select_related('tenant').prefetch_related(
-            Prefetch('invoices', queryset=Invoice.objects.order_by('-due_date'))
-        ))
-    )
-    
-    room_visual_data = []
-    for room in rooms:
-        active_contract = room.contracts.all().first()  # Sudah di-prefetch, tidak query lagi
-        status_code = 'KOSONG'
-        color_class = 'bg-light text-muted border'
-        tenant_name = 'Kosong'
-        
-        if active_contract:
-            tenant_name = active_contract.tenant.full_name
-            last_invoice = active_contract.invoices.all().first()  # Sudah di-prefetch
-            if last_invoice:
-                if last_invoice.status == 'LUNAS':
-                    status_code = 'LUNAS'; color_class = 'bg-success text-white'
-                elif last_invoice.status == 'TELAT_BAYAR':
-                    status_code = 'TELAT'; color_class = 'bg-danger text-white'
-                elif last_invoice.status == 'MENUNGGU_VERIFIKASI':
-                    status_code = 'PROSES'; color_class = 'bg-warning text-dark'
-                else:
-                    status_code = 'TAGIHAN'; color_class = 'bg-white border border-secondary text-dark'
-            else:
-                status_code = 'AMAN'; color_class = 'bg-success text-white'
-
-        room_visual_data.append({
-            'number': room.room_number,
-            'tenant': tenant_name,
-            'status': status_code,
-            'color': color_class,
-        })
-
-    # --- TABEL PERHATIAN ---
-    attention_list = invoices.filter(
-        status__in=['MENUNGGU_VERIFIKASI', 'TELAT_BAYAR']
-    ).select_related(
-        'contract__tenant', 'contract__room__kost_location'
-    ).order_by('status', 'due_date')
+    """Owner home (per-location summary) or Staff home (work queue and room plates, R-028)."""
+    picked: KostLocation | None = None
+    if request.user.is_superuser:
+        try:
+            picked = KostLocation.objects.filter(pk=int(request.GET.get("location", ""))).first()
+        except ValueError:
+            picked = None
+        if picked is None:
+            summary = queue.owner_home(request.user)
+            return render(
+                request,
+                "core/owner_home.html",
+                {
+                    "summary": summary,
+                    "income_this_month": summary.income_this_month,
+                    "income_label": income.LABEL,
+                },
+            )
 
     try:
-        selected_loc_int = int(selected_location_id) if selected_location_id else None
-    except (ValueError, TypeError):
-        selected_loc_int = None
+        income_location = effective_location(request.user, picked)
+    except NoLocation:
+        has_location, income_location = False, None
+    else:
+        has_location = True
 
+    tasks, plates = queue.staff_home(request.user, picked)
     context = {
-        'location_name': location_name,
-        'total_pending': total_pending,
-        'total_overdue': total_overdue,
-        'income_this_month': income_this_month,
-        'attention_list': attention_list,
-        'room_visual_data': room_visual_data,
-        'all_locations': all_locations, 
-        'selected_location_id': selected_loc_int
+        "next_task": tasks[0] if tasks else None,
+        "tasks": tasks[1:],
+        "empty_queue": queue.EMPTY_QUEUE,
+        "plates": plates,
+        "legend": queue.legend(plates),
+        "occupied": sum(1 for p in plates if p.state != "empty"),
+        "income_this_month": (
+            income.income_this_month(income_location) if has_location else Decimal("0")
+        ),
+        "income_label": income.LABEL,
+        "picked": picked,
     }
-    return render(request, 'core/dashboard.html', context)
+    return render(request, "core/dashboard.html", context)
 
-@login_required(login_url='/accounts/login/')
+
+@staff_otp_required
 def location_list(request):
     """
     Halaman Daftar Lokasi (Hanya untuk Superuser)
     """
-    if not request.user.is_superuser:
-        # Jika admin biasa coba akses list, lempar langsung ke edit punya dia
-        if hasattr(request.user, 'admin_profile') and request.user.admin_profile.assigned_location:
-            return redirect('location_update', pk=request.user.admin_profile.assigned_location.id)
-        else:
-            return redirect('dashboard') # Admin tanpa lokasi
+    try:
+        user_location = location_for(request.user)
+    except NoLocation:
+        return redirect("dashboard")
+    if user_location is not None:
+        return redirect("location_update", pk=user_location.pk)
 
     locations = KostLocation.objects.all()
-    return render(request, 'core/location_list.html', {'locations': locations})
+    return render(request, "core/location_list.html", {"locations": locations})
 
-@login_required(login_url='/accounts/login/')
+
+@staff_otp_required
 def location_update(request, pk):
-    """
-    Halaman Edit Lokasi & Tarif
-    """
-    location = get_object_or_404(KostLocation, pk=pk)
+    """Edit location details; only Owner may edit billing mode and bank fields."""
+    location = get_scoped_or_404(KostLocation.objects.all(), request.user, "pk", pk=pk)
+    is_owner = bool(request.user.is_superuser)
+    back_url = reverse("location_list" if is_owner else "dashboard")
 
-    # Security Check: Admin biasa dilarang edit lokasi orang lain
-    if not request.user.is_superuser:
-        if not hasattr(request.user, 'admin_profile') or request.user.admin_profile.assigned_location != location:
-            messages.error(request, "Anda tidak memiliki akses untuk mengubah pengaturan lokasi ini.")
-            return redirect('dashboard')
+    if (
+        not is_owner
+        and request.method == "POST"
+        and any(field in request.POST for field in OWNER_ONLY_LOCATION_FIELDS)
+    ):
+        return HttpResponseForbidden(
+            "Hanya Pemilik yang dapat mengubah pengaturan penagihan atau rekening."
+        )
 
-    if request.method == 'POST':
-        form = KostLocationForm(request.POST, instance=location)
+    form_cls = KostLocationOwnerForm if is_owner else KostLocationForm
+    if request.method == "POST":
+        before = {field: getattr(location, field) for field in OWNER_ONLY_LOCATION_FIELDS}
+        form = form_cls(request.POST, instance=location)
         if form.is_valid():
-            form.save()
+            saved = form.save()
+            if is_owner:
+                audit_location_setting_changes(request, saved, before)
             messages.success(request, f"Pengaturan '{location.name}' berhasil diperbarui.")
-            # Kembali ke halaman yang sesuai role
-            if request.user.is_superuser:
-                return redirect('location_list')
-            return redirect('dashboard')
+            return redirect(back_url)
     else:
-        form = KostLocationForm(instance=location)
+        form = form_cls(instance=location)
 
-    return render(request, 'core/location_form.html', {'form': form, 'location': location})
+    return render(
+        request,
+        "core/location_form.html",
+        {"form": form, "location": location, "back_url": back_url},
+    )
 
 
 # --- ROOM MANAGEMENT (B-CRUD-04) ---
 
-@login_required(login_url='/accounts/login/')
+
+@staff_otp_required
 def room_list(request):
     """
     Halaman Daftar Kamar (B-CRUD-04)
     """
-    rooms = Room.objects.all().select_related('kost_location').order_by('kost_location__name', 'room_number')
-    
+    rooms = (
+        Room.objects.all()
+        .select_related("kost_location")
+        .prefetch_related(
+            Prefetch(
+                "contracts",
+                queryset=TenantContract.objects.filter(is_active=True).select_related("tenant"),
+                to_attr="active_contracts",
+            )
+        )
+        .order_by("kost_location__name", "room_number")
+    )
+
     # Filter Lokasi (Security)
-    if not request.user.is_superuser:
-        if hasattr(request.user, 'admin_profile') and request.user.admin_profile.assigned_location:
-            rooms = rooms.filter(kost_location=request.user.admin_profile.assigned_location)
-        else:
-            rooms = rooms.none()
-    
+    rooms = scoped(rooms, request.user, "kost_location")
+
     rooms = list(rooms)
 
     def room_sort_key(room):
-        parts = re.split(r'(\d+)', (room.room_number or '').lower())
+        parts = re.split(r"(\d+)", (room.room_number or "").lower())
         key_parts = []
         for part in parts:
             if not part:
@@ -213,104 +176,118 @@ def room_list(request):
 
     rooms.sort(key=room_sort_key)
 
-    # Tambahkan info okupansi ke setiap room
+    # B-02 fix: Gunakan prefetched data (tanpa N+1)
+    plate_states = {p.room_id: p.state for p in queue.room_plates(request.user)}
     for room in rooms:
-        room.active_contract = room.contracts.filter(is_active=True).select_related('tenant').first()
-    
-    context = {
-        'rooms': rooms,
-        'total_rooms': len(rooms),
-        'occupied_rooms': sum(1 for r in rooms if r.active_contract),
-    }
-    return render(request, 'core/room_list.html', context)
+        room.active_contract = room.active_contracts[0] if room.active_contracts else None
+        room.plate_state = plate_states.get(room.pk, "empty")
 
-@login_required(login_url='/accounts/login/')
+    context = {
+        "rooms": rooms,
+        "total_rooms": len(rooms),
+        "occupied_rooms": sum(1 for r in rooms if r.active_contract),
+    }
+    return render(request, "core/room_list.html", context)
+
+
+@staff_otp_required
 def room_create(request):
     """
     Form Tambah Kamar (B-CRUD-04)
     """
-    if not request.user.is_superuser:
-        if not request.user.is_staff:
-            messages.error(request, "Akses ditolak. Hanya admin/staff yang dapat menambah kamar.")
-            return redirect('dashboard')
-        if not hasattr(request.user, 'admin_profile') or not request.user.admin_profile.assigned_location:
-            messages.error(request, "Akses ditolak. Akun admin belum ditugaskan ke lokasi manapun.")
-            return redirect('dashboard')
+    try:
+        user_location = location_for(request.user)
+    except NoLocation:
+        msg = (
+            "Akses ditolak. Hanya admin/staff yang dapat menambah kamar."
+            if not request.user.is_staff
+            else "Akses ditolak. Akun admin belum ditugaskan ke lokasi manapun."
+        )
+        messages.error(request, msg)
+        return redirect("dashboard")
 
-    if request.method == 'POST':
+    if request.method == "POST":
         form = RoomForm(request.POST)
         if form.is_valid():
             room = form.save(commit=False)
             # Security: Jika bukan superuser, paksa lokasi
-            if not request.user.is_superuser and hasattr(request.user, 'admin_profile') and request.user.admin_profile.assigned_location:
-                room.kost_location = request.user.admin_profile.assigned_location
+            if user_location is not None:
+                room.kost_location = user_location
             room.save()
             messages.success(request, f"Kamar {room.room_number} berhasil ditambahkan.")
-            return redirect('room_list')
+            return redirect("room_list")
     else:
         form = RoomForm()
         # Pre-fill lokasi untuk admin biasa
-        if not request.user.is_superuser and hasattr(request.user, 'admin_profile') and request.user.admin_profile.assigned_location:
-            form.fields['kost_location'].initial = request.user.admin_profile.assigned_location
-            form.fields['kost_location'].queryset = KostLocation.objects.filter(pk=request.user.admin_profile.assigned_location.pk)
-    
-    return render(request, 'core/room_form.html', {'form': form, 'title': 'Tambah Kamar'})
+        if user_location is not None:
+            form.fields["kost_location"].initial = user_location
+            cast(
+                ModelChoiceField, form.fields["kost_location"]
+            ).queryset = KostLocation.objects.filter(pk=user_location.pk)
 
-@login_required(login_url='/accounts/login/')
+    return render(request, "core/room_form.html", {"form": form, "title": "Tambah Kamar"})
+
+
+@staff_otp_required
 def room_update(request, pk):
     """
     Edit Data Kamar (B-CRUD-04)
     """
-    room = get_object_or_404(Room, pk=pk)
-    
-    # Security: Cek kepemilikan lokasi
-    if not request.user.is_superuser:
-        if hasattr(request.user, 'admin_profile') and request.user.admin_profile.assigned_location:
-            if room.kost_location != request.user.admin_profile.assigned_location:
-                messages.error(request, "Anda tidak memiliki akses ke kamar ini.")
-                return redirect('room_list')
-        else:
-            return redirect('dashboard')
-    
-    if request.method == 'POST':
+    room = get_scoped_or_404(Room.objects.all(), request.user, "kost_location", pk=pk)
+    user_location = location_for(request.user)
+
+    if request.method == "POST":
         form = RoomForm(request.POST, instance=room)
         if form.is_valid():
             updated_room = form.save(commit=False)
-            if not request.user.is_superuser and hasattr(request.user, 'admin_profile') and request.user.admin_profile.assigned_location:
-                updated_room.kost_location = request.user.admin_profile.assigned_location
+            if user_location is not None:
+                updated_room.kost_location = user_location
             updated_room.save()
             messages.success(request, f"Kamar {room.room_number} berhasil diperbarui.")
-            return redirect('room_list')
+            return redirect("room_list")
     else:
         form = RoomForm(instance=room)
-        if not request.user.is_superuser and hasattr(request.user, 'admin_profile') and request.user.admin_profile.assigned_location:
-            form.fields['kost_location'].queryset = KostLocation.objects.filter(pk=request.user.admin_profile.assigned_location.pk)
-    
-    return render(request, 'core/room_form.html', {'form': form, 'title': f'Edit Kamar {room.room_number}'})
+        if user_location is not None:
+            cast(
+                ModelChoiceField, form.fields["kost_location"]
+            ).queryset = KostLocation.objects.filter(pk=user_location.pk)
+
+    return render(
+        request, "core/room_form.html", {"form": form, "title": f"Edit Kamar {room.room_number}"}
+    )
+
 
 @require_POST
-@login_required(login_url='/accounts/login/')
+@staff_otp_required
 def room_delete(request, pk):
     """
     Hapus Kamar (B-CRUD-04) — Hanya jika tidak ada kontrak aktif
     """
-    room = get_object_or_404(Room, pk=pk)
-    
-    # Security
-    if not request.user.is_superuser:
-        if hasattr(request.user, 'admin_profile') and request.user.admin_profile.assigned_location:
-            if room.kost_location != request.user.admin_profile.assigned_location:
-                messages.error(request, "Anda tidak memiliki akses ke kamar ini.")
-                return redirect('room_list')
-        else:
-            return redirect('dashboard')
-    
+    room = get_scoped_or_404(Room.objects.all(), request.user, "kost_location", pk=pk)
+
     # Cek apakah kamar sedang ditempati
     if room.contracts.filter(is_active=True).exists():
-        messages.error(request, f"Kamar {room.room_number} tidak bisa dihapus karena masih ada penghuni aktif.")
-        return redirect('room_list')
-    
+        messages.error(
+            request, f"Kamar {room.room_number} tidak bisa dihapus karena masih ada penghuni aktif."
+        )
+        return redirect("room_list")
+
+    # W11b/BQ-9: histori kontrak (termasuk yang sudah tidak aktif) juga melindungi kamar
+    if room.contracts.exists():
+        messages.error(
+            request, f"Kamar {room.room_number} tidak bisa dihapus karena memiliki riwayat kontrak."
+        )
+        return redirect("room_list")
+
     room_number = room.room_number
     room.delete()
     messages.success(request, f"Kamar '{room_number}' berhasil dihapus.")
-    return redirect('room_list')
+    return redirect("room_list")
+
+
+@staff_otp_required
+def styleguide(request):
+    """Owner-only Plat Nomor component styleguide (not linked in navigation)."""
+    if not request.user.is_superuser:
+        raise Http404
+    return render(request, "styleguide.html")

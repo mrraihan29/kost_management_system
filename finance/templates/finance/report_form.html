@@ -1,64 +1,42 @@
-{% extends 'base.html' %}
-{% load static %}
+{% extends "base.html" %}
 
 {% block title %}Lapor Kerusakan{% endblock %}
 
 {% block content %}
-<div class="container py-5" style="max-width: 800px;">
-    
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <h2 class="brand-font mb-0" style="color: var(--color-primary);">Lapor Kerusakan</h2>
-            <p class="text-muted small">Laporkan masalah fasilitas kamar Anda</p>
-        </div>
-        <a href="{% url 'public_payment_step2' %}" class="btn btn-ink-outline btn-sm">
-            Kembali
-        </a>
+{% url 'tenant_home' as home_url %}
+<div class="mx-auto max-w-xl pb-10">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-bold leading-tight text-ink">Lapor kerusakan</h1>
+      <p class="mt-0.5 text-sm text-ink-soft">{{ contract.tenant.full_name }} · Kamar {{ contract.room.room_number }}</p>
     </div>
+    {% include "partials/button.html" with label="Kembali" variant="secondary" href=home_url %}
+  </div>
 
-    <div class="card-paper">
-        <div class="card-body-clean">
-            <form method="post" enctype="multipart/form-data">
-                {% csrf_token %}
-                
-                <!-- Info Penghuni -->
-                <div class="alert alert-light border d-flex align-items-center mb-4">
-                    <i class="fas fa-home text-primary me-3 fs-4"></i>
-                    <div>
-                        <div class="fw-bold">{{ contract.tenant.full_name }}</div>
-                        <div class="small text-muted">Kamar: {{ contract.room.room_number }}</div>
-                    </div>
-                </div>
-
-                <!-- Form Fields -->
-                <div class="mb-3">
-                    <label class="form-label-clean">Judul Masalah</label>
-                    {{ form.title }}
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label-clean">Tingkat Urgensi</label>
-                    {{ form.priority }}
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label-clean">Detail Kerusakan</label>
-                    {{ form.description }}
-                </div>
-
-                <div class="mb-4">
-                    <label class="form-label-clean">Foto Bukti (Wajib)</label>
-                    {{ form.photo }}
-                </div>
-
-                <div class="d-grid gap-2">
-                    <button type="submit" class="btn btn-danger py-3 shadow-sm fw-bold">
-                        <i class="fas fa-exclamation-circle me-2"></i> Kirim Laporan
-                    </button>
-                    <a href="{% url 'public_report_list' %}" class="btn btn-link text-muted">Lihat Laporan Saya Sebelumnya</a>
-                </div>
-            </form>
-        </div>
+  <form method="post" enctype="multipart/form-data" class="mt-6 space-y-5 rounded-surface bg-white p-6 shadow-surface" novalidate>
+    {% csrf_token %}
+    {% include "partials/text_field.html" with id="id_title" name="title" label="Judul masalah" value=form.title.value|default_if_none:"" placeholder="Contoh: Keran air bocor" error=form.title.errors.0 required=True %}
+    <div>
+      <label for="id_priority" class="block text-sm font-semibold text-ink">Tingkat urgensi</label>
+      <select id="id_priority" name="priority" class="mt-1.5 block min-h-12 w-full rounded-control border-2 border-outline bg-white px-4 text-base text-ink hover:border-ink-soft">
+        {% for value, label in form.priority.field.choices %}
+          <option value="{{ value }}" {% if form.priority.value == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
     </div>
+    <div>
+      <label for="id_description" class="block text-sm font-semibold text-ink">Keterangan</label>
+      <textarea id="id_description" name="description" rows="4" required {% if form.description.errors %}aria-invalid="true" aria-describedby="id_description-err"{% endif %} class="mt-1.5 block w-full rounded-control border-2 bg-white px-4 py-3 text-base text-ink {% if form.description.errors %}border-late{% else %}border-outline hover:border-ink-soft{% endif %}">{{ form.description.value|default_if_none:"" }}</textarea>
+      {% if form.description.errors %}<p id="id_description-err" class="mt-1.5 text-sm font-semibold text-late-heading">{{ form.description.errors.0 }}</p>{% endif %}
+    </div>
+    <div>
+      <label for="id_photo" class="block text-sm font-semibold text-ink">Foto kerusakan (opsional)</label>
+      <input id="id_photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp" {% if form.photo.errors %}aria-invalid="true" aria-describedby="id_photo-err"{% endif %} class="mt-1.5 block w-full text-base text-ink file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-control file:border-0 file:bg-porcelain file:px-4 file:font-bold file:text-enamel">
+      {% if form.photo.errors %}<p id="id_photo-err" class="mt-1.5 text-sm font-semibold text-late-heading">{{ form.photo.errors.0 }}</p>{% endif %}
+    </div>
+    {% include "partials/button.html" with label="Kirim laporan" variant="primary" type="submit" extra_class="w-full" %}
+  </form>
+
+  <a href="{% url 'public_report_list' %}" class="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-enamel underline underline-offset-4">Lihat laporan saya</a>
 </div>
 {% endblock %}

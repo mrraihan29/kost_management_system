@@ -1,59 +1,58 @@
-{% extends 'base.html' %}
-{% load static %}
+{% extends "base.html" %}
+{# Edit-only template for TenantUpdateView; onboarding uses tenants/onboard.html. #}
 
 {% block title %}{{ title }}{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center">
-    <div class="col-md-8 col-lg-6">
-        
-        <!-- HEADER -->
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <div>
-                <h2 class="brand-font mb-1" style="color: var(--color-text-main);">{{ title }}</h2>
-                <p class="text-muted small mb-0">Pastikan data yang diisi valid</p>
-            </div>
-            <a href="{% url 'tenant_list' %}" class="btn btn-sm btn-ink-outline">
-                <i class="fas fa-arrow-left me-1"></i> Kembali
-            </a>
-        </div>
+{% url 'tenant_list' as tenant_list_url %}
+<div class="max-w-2xl">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h1 class="text-2xl font-bold leading-tight text-ink">{{ title }}</h1>
+    {% include "partials/button.html" with label="Kembali" variant="secondary" href=tenant_list_url %}
+  </div>
 
-        <!-- KARTU FORM -->
-        <div class="card-paper">
-            <div class="card-body-clean">
-                <form method="post" enctype="multipart/form-data">
-                    {% csrf_token %}
-                    
-                    <!-- Tampilkan Error Form -->
-                    {% if form.errors %}
-                        <div class="alert alert-danger small rounded-3 mb-4">
-                            Harap perbaiki kesalahan di bawah ini.
-                        </div>
-                    {% endif %}
+  <form method="post" action="" enctype="multipart/form-data" class="mt-6 rounded-surface bg-white p-6 shadow-surface space-y-5">
+    {% csrf_token %}
 
-                    <!-- Loop Field Form -->
-                    {% for field in form %}
-                        <div class="mb-4">
-                            <label class="form-label-clean">{{ field.label }}</label>
-                            {{ field }}
-                            {% if field.help_text %}
-                                <div class="form-text small text-muted">{{ field.help_text }}</div>
-                            {% endif %}
-                            {% for error in field.errors %}
-                                <div class="text-danger small mt-1">{{ error }}</div>
-                            {% endfor %}
-                        </div>
-                    {% endfor %}
+    {% if form.errors %}
+      {% include "partials/message.html" with tags="error" text="Periksa kembali isian yang ditandai di bawah." %}
+      {% for err in form.non_field_errors %}
+        {% include "partials/message.html" with tags="error" text=err %}
+      {% endfor %}
+    {% endif %}
 
-                    <div class="d-grid mt-5">
-                        <button type="submit" class="btn btn-ink py-3 shadow-sm">
-                            <i class="fas fa-save me-2"></i> {{ btn_text }}
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
+    {% include "partials/text_field.html" with id="id_full_name" name="full_name" label=form.full_name.label value=form.full_name.value|default_if_none:"" placeholder="Contoh: Siti Aminah" autocomplete="name" required=True error=form.full_name.errors.0 %}
 
+    {% include "partials/text_field.html" with id="id_phone_number" name="phone_number" label=form.phone_number.label type="tel" inputmode="tel" value=form.phone_number.value|default_if_none:"" placeholder="Contoh: 081234567890" autocomplete="tel" required=True error=form.phone_number.errors.0 %}
+
+    {% include "partials/text_field.html" with id="id_emergency_contact_phone" name="emergency_contact_phone" label=form.emergency_contact_phone.label type="tel" inputmode="tel" value=form.emergency_contact_phone.value|default_if_none:"" placeholder="Contoh: 081298765432" autocomplete="tel" required=True error=form.emergency_contact_phone.errors.0 %}
+
+    <div>
+      {% include "partials/upload_target.html" with id="id_ktp_photo" name="ktp_photo" label="Unggah foto KTP (opsional)" variant="secondary" accept="image/jpeg,image/png,image/webp" hint="JPG, PNG, atau WEBP, maksimal 5 MB." error=form.ktp_photo.errors.0 %}
+      <p id="ktp-edit-status" role="status" aria-live="polite" class="mt-1.5 hidden text-sm font-semibold text-ink"></p>
     </div>
+
+    <div class="border-t border-rule pt-5">
+      {% include "partials/button.html" with label="Simpan perubahan" variant="primary" type="submit" %}
+    </div>
+  </form>
 </div>
+
+<script>
+(function () {
+  const input = document.getElementById("id_ktp_photo");
+  const status = document.getElementById("ktp-edit-status");
+  if (!input || !status) return;
+  input.addEventListener("change", () => {
+    const file = input.files && input.files[0];
+    if (file) {
+      status.textContent = "Berkas dipilih: " + file.name;
+      status.classList.remove("hidden");
+    } else {
+      status.textContent = "";
+      status.classList.add("hidden");
+    }
+  });
+})();
+</script>
 {% endblock %}

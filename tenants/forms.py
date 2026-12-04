@@ -1,74 +1,106 @@
+from decimal import Decimal
+from typing import Any, cast
+
 from django import forms
 from django.core.exceptions import ValidationError
-from .models import Tenant
-from .models import TenantContract
+from django.utils import timezone
+
 from core.models import Room
+from core.scoping import scoped
 from finance.forms import validate_image_file  # Reuse existing validator
+from users.models import User
+
+from .models import Tenant, TenantContract
 
 
 class TenantForm(forms.ModelForm):
+    """Edit form for existing Tenant personal data."""
+
     class Meta:
         model = Tenant
-        fields = ['full_name', 'phone_number', 'emergency_contact_phone', 'ktp_photo']
+        fields = ["full_name", "phone_number", "emergency_contact_phone", "ktp_photo"]
         widgets = {
-            'full_name': forms.TextInput(attrs={'class': 'form-control-clean', 'placeholder': 'Nama Lengkap'}),
-            'phone_number': forms.TextInput(attrs={'class': 'form-control-clean', 'placeholder': '08xxxxxxxx'}),
-            'emergency_contact_phone': forms.TextInput(attrs={'class': 'form-control-clean', 'placeholder': 'Nomor Kontak Darurat'}),
-            'ktp_photo': forms.FileInput(attrs={'class': 'form-control-clean'}),
+            "full_name": forms.TextInput(
+                attrs={"class": "form-control-clean", "placeholder": "Nama Lengkap"}
+            ),
+            "phone_number": forms.TextInput(
+                attrs={"class": "form-control-clean", "placeholder": "08xxxxxxxx"}
+            ),
+            "emergency_contact_phone": forms.TextInput(
+                attrs={"class": "form-control-clean", "placeholder": "Nomor Kontak Darurat"}
+            ),
+            "ktp_photo": forms.FileInput(attrs={"class": "form-control-clean"}),
         }
         labels = {
-            'full_name': 'Nama Lengkap',
-            'phone_number': 'Nomor HP',
-            'emergency_contact_phone': 'Kontak Darurat',
-            'ktp_photo': 'Foto KTP (Opsional)',
+            "full_name": "Nama Lengkap",
+            "phone_number": "Nomor HP",
+            "emergency_contact_phone": "Kontak Darurat",
+            "ktp_photo": "Foto KTP (Opsional)",
         }
 
     def clean_ktp_photo(self):
         """SEC-11b: Validasi file KTP (ukuran max 5MB, format gambar saja)."""
-        f = self.cleaned_data.get('ktp_photo')
+        f = self.cleaned_data.get("ktp_photo")
         if f:
             validate_image_file(f)
         return f
-        
-class TenantContractForm(forms.ModelForm):
-    """
-    Form Assign Kamar (Buat Kontrak)
-    """
-    class Meta:
-        model = TenantContract
-        fields = ['room', 'start_date', 'monthly_rent_amount']
-        widgets = {
-            'start_date': forms.DateInput(attrs={'class': 'form-control-clean', 'type': 'date'}),
-            'monthly_rent_amount': forms.NumberInput(attrs={'class': 'form-control-clean'}),
-            'room': forms.Select(attrs={'class': 'form-select shadow-none border-secondary'}),
-        }
-        labels = {
-            'room': 'Pilih Kamar Kosong',
-            'start_date': 'Tanggal Mulai Sewa',
-            'monthly_rent_amount': 'Harga Sewa (Deal)',
-        }
 
-    def __init__(self, *args, **kwargs):
-        user = kwargs.pop('user', None) # Terima user untuk filter lokasi
+
+class OnboardingForm(forms.Form):
+    """Single-step onboarding form for new or returning Tenants (R-016)."""
+
+    full_name = forms.CharField(max_length=200, label="Nama lengkap")
+    phone_number = forms.CharField(max_length=20, label="Nomor HP")
+    emergency_contact_phone = forms.CharField(max_length=20, label="Nomor kontak darurat")
+    ktp_photo = forms.ImageField(required=False, label="Foto KTP (opsional)")
+    room = forms.ModelChoiceField(queryset=Room.objects.none(), label="Kamar")
+    start_date = forms.DateField(
+        label="Tanggal masuk",
+        initial=lambda: timezone.localdate().isoformat(),
+    )
+    monthly_rent_amount = forms.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal("1"),
+        label="Harga sewa bulanan (Rp)",
+    )
+
+    def __init__(
+        self,
+        *args: Any,
+        user: User,
+        tenant: Tenant | None = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(*args, **kwargs)
-        
-        # Logika Filter Kamar Kosong
-        # 1. Ambil semua kamar di lokasi admin tersebut
-        rooms_query = Room.objects.all().order_by('room_number')
-        
-        if user and not user.is_superuser:
-            if hasattr(user, 'admin_profile') and user.admin_profile.assigned_location:
-                rooms_query = rooms_query.filter(kost_location=user.admin_profile.assigned_location)
-            else:
-                rooms_query = Room.objects.none()
-        
-        # 2. Filter hanya yang TIDAK punya kontrak aktif
-        # (Exclude kamar yang ID-nya ada di daftar kontrak aktif)
-        occupied_room_ids = TenantContract.objects.filter(is_active=True).values_list('room_id', flat=True)
-        self.fields['room'].queryset = rooms_query.exclude(id__in=occupied_room_ids)
+        self.tenant = tenant
+        if tenant is not None:
+            for field_name in (
+                "full_name",
+                "phone_number",
+                "emergency_contact_phone",
+                "ktp_photo",
+            ):
+                self.fields[field_name].required = False
+
+        occupied_room_ids = TenantContract.objects.filter(is_active=True).values_list(
+            "room_id", flat=True
+        )
+        empty_rooms = (
+            scoped(Room.objects.select_related("kost_location"), user, "kost_location")
+            .exclude(id__in=occupied_room_ids)
+            .order_by("kost_location__name", "room_number")
+        )
+        cast(forms.ModelChoiceField, self.fields["room"]).queryset = empty_rooms
+
+    def clean_ktp_photo(self):
+        f = self.cleaned_data.get("ktp_photo")
+        if f:
+            validate_image_file(f)
+        return f
 
     def clean_room(self):
-        room = self.cleaned_data.get('room')
-        if room and room not in self.fields['room'].queryset:
-            raise ValidationError('Kamar tidak valid atau tidak dapat diakses.')
+        room = self.cleaned_data.get("room")
+        if room is not None and TenantContract.objects.filter(room=room, is_active=True).exists():
+            raise ValidationError("Kamar ini sudah terisi. Pilih kamar kosong lainnya.")
         return room

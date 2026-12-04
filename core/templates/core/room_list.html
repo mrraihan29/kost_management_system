@@ -1,83 +1,119 @@
-{% extends 'base.html' %}
-{% load static %}
-{% load humanize %}
+{% extends "base.html" %}
+{% load finance_extras %}
 
 {% block title %}Daftar Kamar{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
+{% url 'room_add' as room_add_url %}
+{% url 'tenant_list' as tenant_list_url %}
+<div class="max-w-5xl">
+  <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
-        <h2 class="brand-font mb-1" style="color: var(--color-text-main);">Manajemen Kamar</h2>
-        <p class="text-muted small mb-0">Total {{ total_rooms }} kamar — {{ occupied_rooms }} terisi</p>
+      <h1 class="text-2xl font-bold leading-tight text-ink">Daftar kamar</h1>
+      <p class="mt-1 text-sm text-ink-soft tabular-nums">{{ occupied_rooms }} dari {{ total_rooms }} kamar terisi</p>
     </div>
-    <a href="{% url 'room_add' %}" class="btn btn-ink shadow-sm">
-        <i class="fas fa-plus me-2"></i>Tambah Kamar
-    </a>
+    <div class="flex flex-wrap items-center gap-3">
+      {% include "partials/button.html" with label="Daftar penghuni" variant="secondary" href=tenant_list_url %}
+      {% include "partials/button.html" with label="Tambah kamar" variant="primary" href=room_add_url %}
+    </div>
+  </div>
+
+  {% if rooms %}
+    <ul class="mt-6 divide-y divide-rule rounded-surface bg-white shadow-surface" aria-label="Daftar kamar">
+      {% for room in rooms %}
+      <li class="flex flex-col gap-4 p-4 sm:p-5 md:flex-row md:items-center md:justify-between">
+        <div class="flex min-w-0 items-center gap-3">
+          {% if room.room_number|length > 2 %}
+            {% include "partials/plate.html" with number=room.room_number state=room.plate_state size="md" extra_class="!text-xs leading-none" %}
+          {% else %}
+            {% include "partials/plate.html" with number=room.room_number state=room.plate_state size="md" %}
+          {% endif %}
+          <div class="min-w-0">
+            <p class="truncate text-base font-semibold text-ink">
+              {% if room.active_contract %}
+                Terisi · {{ room.active_contract.tenant.full_name }}
+              {% else %}
+                Kosong
+              {% endif %}
+            </p>
+            <p class="mt-0.5 text-sm text-ink-soft tabular-nums">
+              {{ room.kost_location.name }} · {% if room.is_token_electricity %}Token{% else %}Meteran{% endif %} · {{ room.capacity }} orang
+            </p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 md:justify-end">
+          <span class="text-base font-bold text-ink tabular-nums">{{ room.price_monthly|rupiah }}/bln</span>
+          <div class="flex flex-wrap items-center gap-2">
+            <a
+              href="{% url 'room_edit' room.pk %}"
+              aria-label="Edit kamar {{ room.room_number }}"
+              class="inline-flex min-h-11 items-center justify-center rounded-control bg-white px-4 text-sm font-bold text-enamel shadow-[inset_0_0_0_2px_#17409C] transition-colors hover:bg-porcelain"
+            >
+              Edit
+            </a>
+            {% if not room.active_contract %}
+              <form method="post" action="{% url 'room_delete' room.pk %}">
+                {% csrf_token %}
+                <button
+                  type="submit"
+                  data-delete-trigger
+                  data-delete-label="Kamar {{ room.room_number }}"
+                  aria-label="Hapus kamar {{ room.room_number }}"
+                  class="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-control px-3 text-sm font-semibold text-late underline underline-offset-4 hover:text-late-heading"
+                >
+                  Hapus
+                </button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="mt-6">
+      {% include "partials/empty_state.html" with heading="Belum ada kamar." body="Tambahkan kamar terlebih dahulu agar penghuni dapat didaftarkan." action_label="Tambah kamar" action_href=room_add_url %}
+    </div>
+  {% endif %}
 </div>
 
-{% if rooms %}
-<div class="card-paper overflow-hidden">
-    <div class="table-responsive">
-        <table class="table align-middle mb-0 table-hover">
-            <thead style="background-color: var(--color-primary-light);">
-                <tr class="text-muted small text-uppercase">
-                    <th class="ps-4 py-3 text-uppercase small fw-bold" style="color: var(--color-primary);">No. Kamar</th>
-                    <th class="py-3 text-uppercase small fw-bold" style="color: var(--color-primary);">Lokasi</th>
-                    <th class="py-3 text-uppercase small fw-bold" style="color: var(--color-primary);">Harga/Bulan</th>
-                    <th class="py-3 text-uppercase small fw-bold" style="color: var(--color-primary);">Kapasitas</th>
-                    <th class="py-3 text-uppercase small fw-bold" style="color: var(--color-primary);">Listrik</th>
-                    <th class="py-3 text-uppercase small fw-bold" style="color: var(--color-primary);">Status</th>
-                    <th class="pe-4 py-3 text-uppercase small fw-bold text-end" style="color: var(--color-primary);">Aksi</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for room in rooms %}
-                <tr style="border-bottom: 1px solid var(--color-border);">
-                    <td class="ps-4 fw-bold">{{ room.room_number }}</td>
-                    <td>{{ room.kost_location.name }}</td>
-                    <td>Rp {{ room.price_monthly|intcomma }}</td>
-                    <td>{{ room.capacity }} orang</td>
-                    <td>
-                        {% if room.is_token_electricity %}
-                            <span class="badge bg-info text-dark">Token</span>
-                        {% else %}
-                            <span class="badge bg-secondary">Meteran</span>
-                        {% endif %}
-                    </td>
-                    <td>
-                        {% if room.active_contract %}
-                            <span class="badge bg-success">Terisi</span>
-                            <small class="d-block text-muted">{{ room.active_contract.tenant.full_name }}</small>
-                        {% else %}
-                            <span class="badge bg-light text-muted border">Kosong</span>
-                        {% endif %}
-                    </td>
-                    <td class="pe-4 text-end">
-                        <div class="d-inline-flex align-items-center gap-2">
-                            <a href="{% url 'room_edit' room.pk %}" class="btn btn-sm btn-ink-outline" title="Edit">
-                                <i class="fas fa-edit"></i>
-                            </a>
-                            {% if not room.active_contract %}
-                            <form method="post" action="{% url 'room_delete' room.pk %}" class="d-inline" onsubmit="return confirm('Hapus kamar {{ room.room_number|escapejs }}?')">
-                                {% csrf_token %}
-                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Hapus">
-                                    <i class="fas fa-trash"></i>
-                                </button>
-                            </form>
-                            {% endif %}
-                        </div>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-</div>
-{% else %}
-<div class="card-paper text-center py-5">
-    <i class="fas fa-door-open fa-3x text-muted mb-3"></i>
-    <h5 class="text-muted">Belum ada data kamar</h5>
-    <p class="text-muted small">Klik tombol "Tambah Kamar" untuk mulai menambahkan kamar.</p>
-</div>
-{% endif %}
+<dialog id="delete-room-dialog" aria-labelledby="delete-room-title" class="m-auto w-[min(calc(100%-2rem),26rem)] rounded-surface bg-white p-6 text-ink shadow-surface">
+  <h2 id="delete-room-title" class="text-xl font-bold leading-snug text-ink">Hapus kamar?</h2>
+  <p id="delete-room-summary" class="mt-2 text-base text-ink-soft"></p>
+  <form id="delete-room-form" method="post" action="" class="mt-6 flex flex-wrap justify-end gap-3">
+    {% csrf_token %}
+    <button type="button" id="delete-room-cancel" autofocus class="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-control bg-white px-5 font-bold text-enamel shadow-[inset_0_0_0_2px_#17409C] transition-colors hover:bg-porcelain">
+      Batal
+    </button>
+    <button type="submit" class="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-control bg-enamel px-5 font-bold text-white transition-colors hover:bg-enamel-deep">
+      Hapus kamar
+    </button>
+  </form>
+</dialog>
+
+<script>
+(function () {
+  const dialog = document.getElementById("delete-room-dialog");
+  const form = document.getElementById("delete-room-form");
+  const summary = document.getElementById("delete-room-summary");
+  const cancelBtn = document.getElementById("delete-room-cancel");
+  if (!dialog || !dialog.showModal || !form || !summary || !cancelBtn) return;
+
+  document.addEventListener("click", (event) => {
+    const trigger = event.target instanceof Element ? event.target.closest("[data-delete-trigger]") : null;
+    if (!trigger) return;
+    const sourceForm = trigger.closest("form");
+    if (!sourceForm) return;
+    event.preventDefault();
+    summary.textContent = "Hapus " + (trigger.getAttribute("data-delete-label") || "kamar ini") + " secara permanen?";
+    form.setAttribute("action", sourceForm.getAttribute("action") || "");
+    dialog.showModal();
+  });
+
+  cancelBtn.addEventListener("click", () => {
+    dialog.close();
+  });
+})();
+</script>
 {% endblock %}

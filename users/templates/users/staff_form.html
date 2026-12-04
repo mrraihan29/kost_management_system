@@ -1,75 +1,75 @@
-{% extends 'base.html' %}
-{% load static %}
+{% extends "base.html" %}
 
-{% block title %}Tambah Staff{% endblock %}
+{% block title %}{{ title|default:"Staff" }}{% endblock %}
 
 {% block content %}
-<div class="row justify-content-center">
-    <div class="col-md-6">
-        
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <h2 class="brand-font mb-0" style="color: var(--color-text-main);">Tambah Admin</h2>
-            <a href="{% url 'staff_list' %}" class="btn btn-sm btn-ink-outline">Kembali</a>
+{% url 'staff_list' as staff_list_url %}
+<div class="max-w-2xl">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h1 class="text-2xl font-bold leading-tight text-ink">{{ title|default:"Tambah Staff" }}</h1>
+    {% include "partials/button.html" with label="Kembali" variant="secondary" href=staff_list_url %}
+  </div>
+
+  <form method="post" action="" class="mt-6 space-y-5 rounded-surface bg-white p-6 shadow-surface">
+    {% csrf_token %}
+
+    {% if form.errors %}
+      {% include "partials/message.html" with tags="error" text="Periksa kembali isian yang ditandai di bawah." %}
+      {% for err in form.non_field_errors %}
+        {% include "partials/message.html" with tags="error" text=err %}
+      {% endfor %}
+    {% endif %}
+
+    {% for field in form %}
+      {% if field.name == "is_active" %}
+        <div class="flex min-h-12 items-center gap-3 rounded-control border border-rule px-4 py-2">
+          <input
+            type="checkbox"
+            id="{{ field.id_for_label }}"
+            name="{{ field.html_name }}"
+            {% if field.value %}checked{% endif %}
+            class="h-5 w-5 shrink-0 accent-enamel"
+          >
+          <label for="{{ field.id_for_label }}" class="cursor-pointer text-base font-semibold text-ink">
+            {{ field.label }}
+          </label>
         </div>
-
-        <div class="card-paper">
-            <div class="card-body-clean">
-                <form method="post">
-                    {% csrf_token %}
-                    
-                    {% if form.errors %}
-                        <div class="alert alert-danger small rounded-3 mb-4">
-                            Ada kesalahan pada form. Pastikan password sesuai standar keamanan.
-                        </div>
-                    {% endif %}
-
-                    <!-- Loop Field Form -->
-                    {% for field in form %}
-                        <div class="mb-3">
-                            <label class="form-label-clean">{{ field.label }}</label>
-                            {{ field }}
-                            {% if field.help_text %}
-                                <div class="form-text small text-muted">{{ field.help_text }}</div>
-                            {% endif %}
-                            {% for error in field.errors %}
-                                <div class="text-danger small mt-1">{{ error }}</div>
-                            {% endfor %}
-                        </div>
-                    {% endfor %}
-
-                    <div class="d-grid mt-4">
-                        <button type="submit" class="btn btn-ink py-3 shadow-sm">
-                            <i class="fas fa-user-check me-2"></i> Simpan Staff Baru
-                        </button>
-                    </div>
-                </form>
-            </div>
+      {% elif field.name == "assigned_location" %}
+        <div>
+          <label for="{{ field.id_for_label }}" class="block text-sm font-semibold text-ink">{{ field.label }}</label>
+          <select
+            id="{{ field.id_for_label }}"
+            name="{{ field.html_name }}"
+            required
+            {% if field.errors %}aria-invalid="true" aria-describedby="{{ field.id_for_label }}-err"{% endif %}
+            class="mt-1.5 block min-h-12 w-full rounded-control border-2 px-4 text-base text-ink {% if field.errors %}border-late bg-white{% else %}border-outline bg-white hover:border-ink-soft{% endif %}"
+          >
+            {% for choice in field.field.choices %}
+              <option value="{{ choice.0 }}" {% if field.value|stringformat:"s" == choice.0|stringformat:"s" %}selected{% endif %}>{{ choice.1 }}</option>
+            {% endfor %}
+          </select>
+          {% if field.errors %}
+            <p id="{{ field.id_for_label }}-err" class="mt-1.5 text-sm font-semibold text-late-heading">{{ field.errors.0 }}</p>
+          {% endif %}
         </div>
+      {% elif field.name == "password1" or field.name == "password2" %}
+        {% include "partials/text_field.html" with id=field.id_for_label name=field.html_name label=field.label type="password" autocomplete="new-password" hint=field.help_text required=field.field.required error=field.errors.0 %}
+      {% elif field.name == "username" %}
+        {% include "partials/text_field.html" with id=field.id_for_label name=field.html_name label=field.label value=field.value|default_if_none:"" autocomplete="username" raw_identifier=True hint=field.help_text required=field.field.required error=field.errors.0 %}
+      {% elif field.name == "email" %}
+        {% include "partials/text_field.html" with id=field.id_for_label name=field.html_name label=field.label type="email" value=field.value|default_if_none:"" autocomplete="email" required=field.field.required error=field.errors.0 %}
+      {% elif field.name == "first_name" %}
+        {% include "partials/text_field.html" with id=field.id_for_label name=field.html_name label=field.label value=field.value|default_if_none:"" autocomplete="given-name" required=field.field.required error=field.errors.0 %}
+      {% elif field.name == "last_name" %}
+        {% include "partials/text_field.html" with id=field.id_for_label name=field.html_name label=field.label value=field.value|default_if_none:"" autocomplete="family-name" required=field.field.required error=field.errors.0 %}
+      {% else %}
+        {% include "partials/text_field.html" with id=field.id_for_label name=field.html_name label=field.label value=field.value|default_if_none:"" hint=field.help_text required=field.field.required error=field.errors.0 %}
+      {% endif %}
+    {% endfor %}
 
+    <div class="border-t border-rule pt-5">
+      {% include "partials/button.html" with label="Simpan" variant="primary" type="submit" %}
     </div>
+  </form>
 </div>
 {% endblock %}
-```
-
----
-
-### Langkah 5: Update Sidebar (`base.html`)
-
-Menu ini hanya boleh dilihat oleh **Superuser**. Admin biasa tidak boleh melihatnya.
-
-Buka `templates/base.html`. Tambahkan kode ini di bagian bawah menu list (sebelum tombol Logout):
-
-```html
-<!-- ... menu tagihan ... -->
-
-<!-- MENU KHUSUS SUPER ADMIN -->
-{% if user.is_superuser %}
-    <div class="mt-4 mb-2 ps-3 small text-uppercase text-muted fw-bold" style="font-size: 0.7rem; letter-spacing: 1px;">
-        Super Admin
-    </div>
-    <a href="{% url 'staff_list' %}" class="nav-link-clean {% if 'staff' in request.path %}active{% endif %}">
-        <i class="fas fa-user-tie nav-icon"></i> Kelola Staff
-    </a>
-{% endif %}
-
-<!-- ... tombol logout ... -->
