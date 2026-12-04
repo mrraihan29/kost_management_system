@@ -355,3 +355,17 @@ else:
             "LOCATION": "ratelimit-cache",
         }
     }
+
+
+# ──────────────────────────────────────────────
+# R-030 / T-011: Error tracking (Sentry)
+# ──────────────────────────────────────────────
+
+from config.logging import configure_sentry  # noqa: E402  # keep Sentry init after logging & cache config
+
+SENTRY_DSN = os.environ.get("SENTRY_DSN", "").strip()
+configure_sentry(
+    SENTRY_DSN,
+    debug=DEBUG,
+    environment=os.environ.get("SENTRY_ENVIRONMENT") or None,
+)

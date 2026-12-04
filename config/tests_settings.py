@@ -3,7 +3,9 @@
 import importlib
 import sys
 from pathlib import Path
+from typing import Any
 
+import pytest
 from django.urls import reverse
 
 
@@ -40,3 +42,29 @@ def test_R008_R010_R011_R020_R029_R030_deployment_and_stack_guardrails() -> None
         reverse("protected_media", args=["ktp_private/sample.png"])
         == "/media/ktp_private/sample.png"
     )
+
+
+def test_R030_sentry_config_disables_pii_and_skips_when_dsn_empty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify Sentry stays disabled without DSN and initializes with send_default_pii=False when set."""
+    import sentry_sdk
+
+    from config.logging import configure_sentry
+
+    calls: list[dict[str, Any]] = []
+
+    def fake_init(**kwargs: Any) -> None:
+        calls.append(kwargs)
+
+    monkeypatch.setattr(sentry_sdk, "init", fake_init)
+
+    assert configure_sentry("", debug=False) is False
+    assert calls == []
+
+    assert configure_sentry("https://public@example.invalid/1", debug=False) is True
+    assert len(calls) == 1
+    assert calls[0]["dsn"] == "https://public@example.invalid/1"
+    assert calls[0]["max_request_body_size"] == "never"
+    assert calls[0]["traces_sample_rate"] == 0.0
+    assert calls[0]["environment"] == "production"

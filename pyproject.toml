@@ -20,6 +20,7 @@ dependencies = [
     "python-dateutil==4.0.0",
     "python-dotenv==1.2.4",
     "qrcode>=8.2",
+    "sentry-sdk[django]>=3.0.2",
     "six==1.17.0",
     "sqlparse==0.6.1",
     "tzdata==2026.6",
