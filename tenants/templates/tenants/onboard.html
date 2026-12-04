@@ -154,7 +154,7 @@
 
           {% include "partials/text_field.html" with id="id_start_date" name="start_date" label=form.start_date.label type="date" value=form.start_date.value|default_if_none:"" hint="Tagihan pertama langsung dibuat dari tanggal ini." required=True error=form.start_date.errors.0 %}
 
-          {% include "partials/text_field.html" with id="id_monthly_rent_amount" name="monthly_rent_amount" label=form.monthly_rent_amount.label type="text" inputmode="numeric" value=form.monthly_rent_amount.value|unlocalize|default_if_none:"" placeholder="Contoh: 1500000" hint="Terisi otomatis dari tarif kamar saat kamar dipilih; dapat diubah bila ada kesepakatan khusus." required=True error=form.monthly_rent_amount.errors.0 %}
+          {% include "partials/text_field.html" with id="id_monthly_rent_amount" name="monthly_rent_amount" label=form.monthly_rent_amount.label type="text" inputmode="numeric" value=form.monthly_rent_amount.value|default_if_none:""|unlocalize placeholder="Contoh: 1500000" hint="Terisi otomatis dari tarif kamar saat kamar dipilih; dapat diubah bila ada kesepakatan khusus." required=True error=form.monthly_rent_amount.errors.0 %}
         </fieldset>
 
         <div class="border-t border-rule pt-6">

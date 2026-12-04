@@ -1,4 +1,4 @@
-"""Tests for UU 27/2022 data retention, Owner early delete, breach runbook, and stdout JSON logging (EKM-35)."""
+"""Tests for UU 27/2022 data retention, Owner early delete, breach runbook, and stdout JSON logging (R-006, R-032, EKM-35)."""
 
 import json
 import logging

@@ -5,9 +5,12 @@ project: evy-kost-management
 test_globs:
   - "tests_simulation.py"
   - "tests_postgres_concurrency.py"
-  - "**/tests.py"
-  - "e2e/**/test_*.py"
-  - "**/tests/test_*.py"
+  - "config/tests_*.py"
+  - "core/tests/test_*.py"
+  - "finance/tests/test_*.py"
+  - "tenants/tests/test_*.py"
+  - "users/tests/test_*.py"
+  - "e2e/test_*.py"
 entries:
   - id: R-001
     type: requirement

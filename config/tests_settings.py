@@ -1,6 +1,10 @@
-"""Guards that test-only shortcuts never reach the production settings."""
+"""Guards that test-only shortcuts never reach the production settings (R-008, R-010, R-011, R-020, R-029, R-030)."""
 
 import importlib
+import sys
+from pathlib import Path
+
+from django.urls import reverse
 
 
 def test_production_settings_keep_django_default_password_hashers():
@@ -16,4 +20,23 @@ def test_production_settings_use_storages_with_compressed_manifest():
     assert not hasattr(prod, "STATICFILES_STORAGE")
     assert prod.STORAGES["staticfiles"]["BACKEND"] == (
         "whitenoise.storage.CompressedManifestStaticFilesStorage"
+    )
+
+
+def test_R008_R010_R011_R020_R029_R030_deployment_and_stack_guardrails() -> None:
+    """Verify Python/Django versions, Coolify deployment files, protected media, and health endpoint."""
+    import django
+
+    assert sys.version_info >= (3, 14)
+    assert django.VERSION >= (6, 1)
+
+    prod = importlib.import_module("config.settings")
+    root = Path(prod.BASE_DIR)
+    assert (root / "Dockerfile").is_file()
+    assert (root / "entrypoint.sh").is_file()
+    assert prod.MEDIA_URL == "/media/"
+    assert reverse("health_check") == "/health/"
+    assert (
+        reverse("protected_media", args=["ktp_private/sample.png"])
+        == "/media/ktp_private/sample.png"
     )

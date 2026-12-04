@@ -310,6 +310,7 @@ class TestStaffHome(_Kost):
         assert EMPTY_QUEUE in html
 
     def test_eighty_rooms_with_a_year_of_invoices_is_fast_and_bounded(self) -> None:
+        """R-005: 80 rooms x 12 months responds under 1000 ms with O(1) queries."""
         start = self.today.replace(day=1)
         statuses = ["LUNAS"] * 9 + ["TELAT_BAYAR", "MENUNGGU_VERIFIKASI", "BELUM_LUNAS"]
         invoices: list[Invoice] = []

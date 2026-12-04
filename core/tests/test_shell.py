@@ -1,4 +1,4 @@
-"""Tests for Tailwind CSS pipeline, Plat Nomor shell, and role navigation (EKM-17)."""
+"""Tests for Tailwind CSS pipeline, Plat Nomor shell, and role navigation (R-004, R-009, EKM-17)."""
 
 from datetime import date
 from decimal import Decimal
