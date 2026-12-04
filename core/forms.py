@@ -51,7 +51,7 @@ class KostLocationOwnerForm(KostLocationForm):
         fields = [*KostLocationForm.Meta.fields, *OWNER_ONLY_LOCATION_FIELDS]
         labels = {
             **KostLocationForm.Meta.labels,
-            "billing_mode": "Mode penagihan",
+            "billing_mode": "Mode tagihan",
             "bills_electricity": "Tagih listrik lewat aplikasi",
             "bank_name": "Nama bank",
             "bank_account_number": "Nomor rekening",
@@ -59,7 +59,7 @@ class KostLocationOwnerForm(KostLocationForm):
         }
 
     def __init__(self, *args: object, **kwargs: object) -> None:
-        super().__init__(*args, **kwargs)  # type: ignore[arg-type]
+        super().__init__(*args, **kwargs)  # type: ignore[arg-type]  # django-types stubs ChoiceField.choices
         self.fields["billing_mode"].required = False
 
     def clean_billing_mode(self) -> str:

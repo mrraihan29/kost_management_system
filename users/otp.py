@@ -22,11 +22,11 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 from django_otp import login as otp_login  # pyright: ignore[reportMissingTypeStubs,reportUnknownVariableType]  (django-otp ships no type stubs)
-from django_otp.plugins.otp_static.models import (  # pyright: ignore[reportMissingTypeStubs]
+from django_otp.plugins.otp_static.models import (  # pyright: ignore[reportMissingTypeStubs]  # django-otp ships no type stubs
     StaticDevice,
     StaticToken,
 )
-from django_otp.plugins.otp_totp.models import TOTPDevice  # pyright: ignore[reportMissingTypeStubs]
+from django_otp.plugins.otp_totp.models import TOTPDevice  # pyright: ignore[reportMissingTypeStubs]  # django-otp ships no type stubs
 
 from config.security import log_action  # pyright: ignore[reportUnknownVariableType]  (legacy module is basic-checked)
 from users.models import User

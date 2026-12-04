@@ -76,11 +76,11 @@ def record_failed_attempt(request, key_prefix="pin_attempt", window=900):
     ip = get_client_ip(request)
     cache_key = f"ratelimit:{key_prefix}:{ip}"
 
-    attempts = cache.get(cache_key, 0)
-    cache.set(cache_key, attempts + 1, window)
+    cache.add(cache_key, 0, window)
+    attempts = cache.incr(cache_key)
 
     # Log percobaan gagal untuk monitoring
-    security_logger.warning("Failed %s from IP %s (attempt #%d)", key_prefix, ip, attempts + 1)
+    security_logger.warning("Failed %s from IP %s (attempt #%d)", key_prefix, ip, attempts)
 
 
 def reset_rate_limit(request, key_prefix="pin_attempt"):

@@ -8,12 +8,12 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.urls import reverse
-from django_otp.oath import TOTP  # pyright: ignore[reportMissingTypeStubs]
-from django_otp.plugins.otp_static.models import (  # pyright: ignore[reportMissingTypeStubs]
+from django_otp.oath import TOTP  # pyright: ignore[reportMissingTypeStubs]  # django-otp ships no type stubs
+from django_otp.plugins.otp_static.models import (  # pyright: ignore[reportMissingTypeStubs]  # django-otp ships no type stubs
     StaticDevice,
     StaticToken,
 )
-from django_otp.plugins.otp_totp.models import TOTPDevice  # pyright: ignore[reportMissingTypeStubs]
+from django_otp.plugins.otp_totp.models import TOTPDevice  # pyright: ignore[reportMissingTypeStubs]  # django-otp ships no type stubs
 
 from core.models import KostLocation
 from tenants.models import Tenant

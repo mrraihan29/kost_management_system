@@ -10,7 +10,7 @@ from typing import Any, cast  # noqa: E402
 
 import pytest  # noqa: E402
 from axe_playwright_python.sync_playwright import Axe  # type: ignore[import-untyped]  # axe-playwright-python ships no stubs  # noqa: E402
-from django_otp.oath import TOTP  # pyright: ignore[reportMissingTypeStubs]  # noqa: E402
+from django_otp.oath import TOTP  # pyright: ignore[reportMissingTypeStubs]  # django-otp ships no stubs  # noqa: E402
 from PIL import Image  # noqa: E402
 from playwright.sync_api import Page  # noqa: E402
 
@@ -24,7 +24,7 @@ AXE_OPTIONS: dict[str, Any] = {
 
 @pytest.fixture(
     params=[
-        pytest.param({"width": 390, "height": 844}, id="mobile-390"),
+        pytest.param({"width": 375, "height": 812}, id="mobile-375"),
         pytest.param({"width": 1440, "height": 900}, id="desktop-1440"),
     ]
 )

@@ -1,4 +1,4 @@
-"""E2E browser tests for Staff home work queue and 390px timed walkthroughs (R-003, R-009, R-019, R-028)."""
+"""E2E browser tests for Staff home work queue and 375px timed walkthroughs (R-003, R-009, R-019, R-028)."""
 
 import time
 from datetime import date
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from django.core.files.base import ContentFile
-from django_otp.plugins.otp_totp.models import TOTPDevice  # pyright: ignore[reportMissingTypeStubs]
+from django_otp.plugins.otp_totp.models import TOTPDevice  # pyright: ignore[reportMissingTypeStubs]  # django-otp ships no stubs
 from playwright.sync_api import Page, expect
 from pytest_django.live_server_helper import LiveServer
 
@@ -24,8 +24,8 @@ KEY_HEX = b"e2e-home-key-20bytes".hex()
 
 @pytest.fixture
 def viewport_size() -> dict[str, int]:
-    """Run R-003 timed phone walkthroughs at 390px."""
-    return {"width": 390, "height": 844}
+    """Run R-003 timed phone walkthroughs at 375px."""
+    return {"width": 375, "height": 812}
 
 
 def test_R028_R003_R019_staff_home_verify_and_meter_under_120s(

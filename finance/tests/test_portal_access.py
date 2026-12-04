@@ -175,6 +175,45 @@ class TestPortalViewsCheckoutRevocation:
             assert resp["Location"] == pin_url
             assert SESSION_CONTRACT_KEY not in client.session
 
+    def test_checked_out_contract_cannot_upload_proof_via_post(self) -> None:
+        from finance.models import Invoice
+
+        inv = Invoice.objects.create(
+            contract=self.contract,
+            billing_period_start=date(2026, 2, 1),
+            due_date=date(2026, 2, 11),
+            base_rent_amount=Decimal("1000000"),
+            status="BELUM_LUNAS",
+        )
+        client = Client()
+        session = client.session
+        session[SESSION_CONTRACT_KEY] = self.contract.pk
+        session.save()
+
+        resp = client.post(reverse("tenant_upload_proof", args=[inv.pk]))
+        assert resp.status_code == 302
+        assert resp["Location"] == reverse("public_payment_step1")
+        assert SESSION_CONTRACT_KEY not in client.session
+
+    def test_pin_login_sets_30_minute_session_expiry(self) -> None:
+        from django.core.cache import cache
+
+        cache.clear()
+        self.contract.is_active = True
+        self.contract.save(update_fields=["is_active"])
+
+        client = Client()
+        resp = client.post(
+            reverse("public_payment_step1"),
+            {
+                "kost_location": self.location.pk,
+                "room_number": "R-1",
+                "pin": "112233",
+            },
+        )
+        assert resp.status_code == 302
+        assert client.session.get_expiry_age() == 1800
+
 
 @pytest.mark.django_db
 class TestTenantMediaScoping:

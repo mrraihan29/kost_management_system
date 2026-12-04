@@ -74,12 +74,12 @@ def _ensure_bench_users(first_location: KostLocation) -> tuple[User, User]:
 
 def _measure(client: Client, url: str, runs: int) -> tuple[int, float, float]:
     headers = {"HTTP_HOST": "localhost", "HTTP_X_FORWARDED_PROTO": "https"}
-    warm = client.get(url, secure=True, **headers)  # type: ignore[arg-type]
+    warm = client.get(url, secure=True, **headers)  # type: ignore[arg-type]  # Django Client.get **extra typing
     if warm.status_code != 200:
         raise RuntimeError(f"GET {url} returned {warm.status_code} during warm-up")
 
     with CaptureQueriesContext(connection) as qctx:
-        resp = client.get(url, secure=True, **headers)  # type: ignore[arg-type]
+        resp = client.get(url, secure=True, **headers)  # type: ignore[arg-type]  # Django Client.get **extra typing
         if resp.status_code != 200:
             raise RuntimeError(f"GET {url} returned {resp.status_code}")
     query_count = len(qctx)
@@ -87,7 +87,7 @@ def _measure(client: Client, url: str, runs: int) -> tuple[int, float, float]:
     samples: list[float] = []
     for _ in range(runs):
         t0 = time.perf_counter()
-        resp = client.get(url, secure=True, **headers)  # type: ignore[arg-type]
+        resp = client.get(url, secure=True, **headers)  # type: ignore[arg-type]  # Django Client.get **extra typing
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         if resp.status_code != 200:
             raise RuntimeError(f"GET {url} returned {resp.status_code}")

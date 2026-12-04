@@ -88,7 +88,7 @@ def test_R007_R027_location_isolation_and_owner_only_settings(
     expect(page.locator("#id_bank_account_number")).to_have_count(0)
 
     # Owner signs in in a clean context and sees both locations + editable settings
-    owner_ctx = page.context.browser.new_context(viewport=page.viewport_size)  # type: ignore[union-attr]
+    owner_ctx = page.context.browser.new_context(viewport=page.viewport_size)  # type: ignore[union-attr]  # live Chromium context always has a browser
     owner_page = owner_ctx.new_page()
     try:
         sign_in_with_totp(

@@ -190,6 +190,7 @@ def public_logout(request):
     Logout Portal Publik — Hapus session penghuni (B-FLOW-04)
     """
     request.session.pop(SESSION_CONTRACT_KEY, None)
+    request.session.cycle_key()
     messages.info(request, "Anda telah keluar. Silakan masukkan PIN untuk masuk kembali.")
     return redirect("public_payment_step1")
 

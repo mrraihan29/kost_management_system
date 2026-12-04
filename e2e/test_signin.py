@@ -59,7 +59,7 @@ def test_R031_totp_enrolment_and_verification_required(
     assert_axe_clean(page)
 
     # 2. Enrolled Staff in clean context -> /accounts/otp/verify/
-    ctx2 = page.context.browser.new_context(viewport=page.viewport_size)  # type: ignore[union-attr]
+    ctx2 = page.context.browser.new_context(viewport=page.viewport_size)  # type: ignore[union-attr]  # live Chromium context always has a browser
     page2 = ctx2.new_page()
     try:
         page2.goto(f"{live_server.url}/accounts/login/")
