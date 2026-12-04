@@ -1724,7 +1724,7 @@ class FullBusinessProcessTest(TestCase):
     def test_phase14_01_seed_data_command(self):
         """F-42: seed_data command runs without errors."""
         # Note: This creates its own data; just test it doesn't crash
-        call_command("seed_data")
+        call_command("seed_data", force_staging=True)
         self.assertTrue(KostLocation.objects.exists())
         self.assertTrue(Room.objects.exists())
 

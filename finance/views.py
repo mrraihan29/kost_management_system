@@ -246,13 +246,9 @@ def invoice_list(request):
     search_query = request.GET.get("q")
 
     # 1. Base Query (C-PERF-03 fix: select_related untuk menghindari N+1)
-    invoices = (
-        Invoice.objects.select_related(
-            "contract__tenant", "contract__room__kost_location", "electricity_reading"
-        )
-        .prefetch_related("payments")
-        .order_by("-due_date")
-    )
+    invoices = Invoice.objects.select_related(
+        "contract__tenant", "contract__room__kost_location", "electricity_reading"
+    ).order_by("-due_date")
 
     # 2. SECURITY FILTER (BUG FIX)
     # Admin biasa HANYA boleh melihat tagihan di lokasinya
