@@ -6,6 +6,7 @@ from core.scoping import location_for
 
 from .forms import StaffCreationForm, StaffUpdateForm
 from .models import User
+from .otp import staff_otp_required
 
 
 # Decorator Keamanan: Hanya Superuser yang boleh masuk sini
@@ -13,6 +14,7 @@ def is_superuser(user):
     return user.is_authenticated and user.is_superuser
 
 
+@staff_otp_required
 @user_passes_test(is_superuser, login_url="/staff/dashboard/")
 def staff_list(request):
     """
@@ -26,6 +28,7 @@ def staff_list(request):
     return render(request, "users/staff_list.html", {"staffs": staff_users})
 
 
+@staff_otp_required
 @user_passes_test(is_superuser, login_url="/staff/dashboard/")
 def staff_create(request):
     """
@@ -47,6 +50,7 @@ def staff_create(request):
     return render(request, "users/staff_form.html", {"form": form, "title": "Tambah Staff Baru"})
 
 
+@staff_otp_required
 @user_passes_test(is_superuser, login_url="/staff/dashboard/")
 def staff_update(request, pk):
     """

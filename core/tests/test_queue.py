@@ -344,7 +344,8 @@ class TestStaffHome(_Kost):
         assert resp.status_code == 200
         # SAVEPOINT/RELEASE wrap the session save (SESSION_SAVE_EVERY_REQUEST); they are
         # transaction control, not data queries, so they do not count toward the budget.
+        # Budget includes +1 constant PK lookup from OTPMiddleware (EKM-34).
         data_queries = [q for q in queries.captured_queries if "SAVEPOINT" not in q["sql"].upper()]
-        assert len(data_queries) <= 10, [q["sql"][:110] for q in data_queries]
+        assert len(data_queries) <= 11, [q["sql"][:110] for q in data_queries]
         assert elapsed_ms < 1000
         assert resp.content.decode().count('class="plate ') >= 80

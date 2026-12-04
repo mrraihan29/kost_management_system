@@ -2,8 +2,6 @@ from decimal import Decimal
 from typing import Any, cast
 
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
-from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.messages.views import SuccessMessageMixin
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
@@ -22,6 +20,7 @@ from finance import billing
 from finance.models import Invoice
 from finance.payments import blocking_invoice_months, checkout
 from users.models import User
+from users.otp import StaffOTPRequiredMixin, staff_otp_required
 
 from .forms import OnboardingForm, TenantForm
 from .models import Tenant, TenantContract
@@ -30,7 +29,7 @@ from .onboarding import TenantData, can_staff_onboard_tenant, onboard
 ONBOARDING_SESSION_KEY = "onboarded_confirmation"
 
 
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def tenant_list(request):
     """
     Halaman Daftar Penghuni (Dengan Filter Keamanan Lokasi)
@@ -109,7 +108,7 @@ def _resolve_returning_tenant(
     return tenant
 
 
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def tenant_onboard(request: HttpRequest, pk: int | None = None) -> HttpResponse:
     """Single-step onboarding for a new or returning Tenant (R-016)."""
     user = cast(User, request.user)
@@ -175,7 +174,7 @@ def tenant_onboard(request: HttpRequest, pk: int | None = None) -> HttpResponse:
     )
 
 
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def tenant_onboard_done(request: HttpRequest) -> HttpResponse:
     """One-time PIN and first-invoice confirmation after successful onboarding."""
     user = cast(User, request.user)
@@ -212,7 +211,7 @@ def tenant_onboard_done(request: HttpRequest) -> HttpResponse:
     )
 
 
-class TenantUpdateView(LoginRequiredMixin, SuccessMessageMixin, UpdateView):
+class TenantUpdateView(StaffOTPRequiredMixin, SuccessMessageMixin, UpdateView):
     model = Tenant
     form_class = TenantForm
     template_name = "tenants/tenant_form.html"
@@ -242,7 +241,7 @@ class TenantUpdateView(LoginRequiredMixin, SuccessMessageMixin, UpdateView):
         return context
 
 
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def tenant_checkout_confirm(request: HttpRequest, pk: int) -> HttpResponse:
     """No-JS confirmation page before checking out an active TenantContract (R-025)."""
     user = cast(User, request.user)
@@ -269,7 +268,7 @@ def tenant_checkout_confirm(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 @require_POST
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def tenant_checkout(request, pk):
     """
     Aksi Check-Out: Menonaktifkan kontrak sewa penghuni
@@ -300,7 +299,7 @@ def tenant_checkout(request, pk):
 
 
 @require_POST
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def tenant_delete(request, pk):
     """
     Hapus Data Penghuni (B-CRUD-01)

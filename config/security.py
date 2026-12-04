@@ -145,8 +145,9 @@ def serve_protected_media(request, path):
     access_rule = MEDIA_ACCESS_RULES.get(folder, "staff_only")  # Default: staff only
 
     from finance.portal import portal_contract
+    from users.otp import is_otp_verified
 
-    is_staff = request.user.is_authenticated and request.user.is_staff
+    is_staff = request.user.is_authenticated and request.user.is_staff and is_otp_verified(request)
     tenant_contract = (
         None if (is_staff or access_rule == "staff_only") else portal_contract(request)
     )

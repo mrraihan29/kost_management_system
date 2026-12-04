@@ -3,7 +3,6 @@ from decimal import Decimal
 from typing import cast
 
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.db.models import Prefetch
 from django.forms import ModelChoiceField
 from django.http import Http404, HttpResponseForbidden
@@ -22,6 +21,7 @@ from core.scoping import (
 )
 from finance import income
 from tenants.models import TenantContract
+from users.otp import staff_otp_required
 
 from .forms import KostLocationForm, KostLocationOwnerForm, RoomForm, audit_location_setting_changes
 
@@ -39,7 +39,7 @@ def home(request):
 
 
 # --- VIEW 2: OWNER / STAFF HOME ---
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def admin_dashboard(request):
     """Owner home (per-location summary) or Staff home (work queue and room plates, R-028)."""
     picked: KostLocation | None = None
@@ -84,7 +84,7 @@ def admin_dashboard(request):
     return render(request, "core/dashboard.html", context)
 
 
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def location_list(request):
     """
     Halaman Daftar Lokasi (Hanya untuk Superuser)
@@ -100,7 +100,7 @@ def location_list(request):
     return render(request, "core/location_list.html", {"locations": locations})
 
 
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def location_update(request, pk):
     """Edit location details; only Owner may edit billing mode and bank fields."""
     location = get_scoped_or_404(KostLocation.objects.all(), request.user, "pk", pk=pk)
@@ -139,7 +139,7 @@ def location_update(request, pk):
 # --- ROOM MANAGEMENT (B-CRUD-04) ---
 
 
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def room_list(request):
     """
     Halaman Daftar Kamar (B-CRUD-04)
@@ -190,7 +190,7 @@ def room_list(request):
     return render(request, "core/room_list.html", context)
 
 
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def room_create(request):
     """
     Form Tambah Kamar (B-CRUD-04)
@@ -228,7 +228,7 @@ def room_create(request):
     return render(request, "core/room_form.html", {"form": form, "title": "Tambah Kamar"})
 
 
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def room_update(request, pk):
     """
     Edit Data Kamar (B-CRUD-04)
@@ -258,7 +258,7 @@ def room_update(request, pk):
 
 
 @require_POST
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def room_delete(request, pk):
     """
     Hapus Kamar (B-CRUD-04) — Hanya jika tidak ada kontrak aktif
@@ -285,7 +285,7 @@ def room_delete(request, pk):
     return redirect("room_list")
 
 
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def styleguide(request):
     """Owner-only Plat Nomor component styleguide (not linked in navigation)."""
     if not request.user.is_superuser:

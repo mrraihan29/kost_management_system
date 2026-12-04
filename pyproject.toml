@@ -9,6 +9,7 @@ dependencies = [
     "Django==6.1.3",
     "django-axes==9.1.0",
     "django-csp==4.0",
+    "django-otp>=1.7.5",
     "et_xmlfile==2.0.0",
     "Faker==40.63.0",
     "gunicorn==27.0.1",
@@ -18,6 +19,7 @@ dependencies = [
     "psycopg[binary]==3.3.9",
     "python-dateutil==4.0.0",
     "python-dotenv==1.2.4",
+    "qrcode>=8.2",
     "six==1.17.0",
     "sqlparse==0.6.1",
     "tzdata==2026.6",
@@ -43,6 +45,7 @@ python_files = ["tests_*.py", "tests.py", "test_*.py"]
 testpaths = ["."]
 # The doctest plugin would collect the old test_all.txt log as a doctest file.
 addopts = "-p no:doctest"
+markers = ["no_auto_otp: test real unverified OTP flow without auto-verifying test clients"]
 norecursedirs = [".git", ".venv", "venv", "node_modules", "graphify-out", ".impeccable", ".commandcode", "media", "staticfiles"]
 
 [tool.ruff]
@@ -62,5 +65,5 @@ exclude = ["**/migrations", "**/__pycache__"]
 pythonVersion = "3.14"
 typeCheckingMode = "basic"
 # Strict for modules created from EKM-12 on (CONSTRAINTS.md exception X-1).
-strict = ["config/settings_test.py", "config/tests_settings.py", "core/scoping.py", "core/tests/test_scoping.py", "finance/portal.py", "finance/tests/test_portal_access.py", "core/navigation.py", "core/tests/test_shell.py", "core/formats.py", "core/tests/test_formats.py", "finance/templatetags/finance_extras.py", "core/tests/test_location_settings.py", "finance/billing.py", "finance/management/commands/issue_due_invoices.py", "finance/tests/test_billing_cycle.py", "finance/tests/test_billing_simultaneous.py", "finance/tests/test_first_invoice.py", "finance/tests/test_meter_gating.py", "finance/services.py", "finance/management/commands/mark_late_invoices.py", "finance/tests/test_late.py", "tenants/onboarding.py", "tenants/tests/test_onboarding.py", "finance/payments.py", "tenants/tests/test_checkout.py", "finance/tests/test_payments.py", "finance/tests/test_tenant_home.py", "finance/income.py", "finance/tests/test_income.py", "core/queue.py", "core/tests/test_queue.py", "core/tests/test_owner_home.py"]
+strict = ["config/settings_test.py", "config/tests_settings.py", "conftest.py", "core/scoping.py", "core/tests/test_scoping.py", "finance/portal.py", "finance/tests/test_portal_access.py", "core/navigation.py", "core/tests/test_shell.py", "core/formats.py", "core/tests/test_formats.py", "finance/templatetags/finance_extras.py", "core/tests/test_location_settings.py", "finance/billing.py", "finance/management/commands/issue_due_invoices.py", "finance/tests/test_billing_cycle.py", "finance/tests/test_billing_simultaneous.py", "finance/tests/test_first_invoice.py", "finance/tests/test_meter_gating.py", "finance/services.py", "finance/management/commands/mark_late_invoices.py", "finance/tests/test_late.py", "tenants/onboarding.py", "tenants/tests/test_onboarding.py", "finance/payments.py", "tenants/tests/test_checkout.py", "finance/tests/test_payments.py", "finance/tests/test_tenant_home.py", "finance/income.py", "finance/tests/test_income.py", "core/queue.py", "core/tests/test_queue.py", "core/tests/test_owner_home.py", "users/otp.py", "users/tests/test_otp.py"]
 reportMissingModuleSource = false

@@ -13,9 +13,13 @@ from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.http import JsonResponse
 from django.urls import include, path, re_path
+from django_otp.admin import OTPAdminSite
 
 from config.security import serve_protected_media
 from core.views import home
+from users import otp
+
+admin.site.__class__ = OTPAdminSite
 
 security_logger = logging.getLogger("security")
 
@@ -41,9 +45,7 @@ urlpatterns = [
     path("", home, name="home"),
     path(
         "accounts/login/",
-        auth_views.LoginView.as_view(
-            template_name="auth/login.html", extra_context={"hide_sidebar": True}
-        ),
+        otp.rate_limited_login,
         name="login",
     ),
     path(
@@ -51,18 +53,26 @@ urlpatterns = [
         auth_views.LogoutView.as_view(next_page="/accounts/login/"),
         name="logout",
     ),
+    path("accounts/otp/enrol/", otp.otp_enrol, name="otp_enrol"),
+    path("accounts/otp/verify/", otp.otp_verify, name="otp_verify"),
     path("", include("finance.urls")),
     path("staff/", include("core.urls")),
     path("staff/tenants/", include("tenants.urls")),
     path("management/", include("users.urls")),
     path(
         "accounts/password_change/",
-        auth_views.PasswordChangeView.as_view(template_name="auth/password_change.html"),
+        otp.staff_otp_required(
+            auth_views.PasswordChangeView.as_view(template_name="auth/password_change.html")
+        ),
         name="password_change",
     ),
     path(
         "accounts/password_change/done/",
-        auth_views.PasswordChangeDoneView.as_view(template_name="auth/password_change_done.html"),
+        otp.staff_otp_required(
+            auth_views.PasswordChangeDoneView.as_view(
+                template_name="auth/password_change_done.html"
+            )
+        ),
         name="password_change_done",
     ),
     # SEC-06: Media files dilayani melalui protected view (bukan static serving)

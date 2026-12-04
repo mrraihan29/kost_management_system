@@ -4,7 +4,6 @@ from typing import cast
 
 import openpyxl
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
@@ -21,6 +20,7 @@ from core.formats import month_name
 from core.models import KostLocation, Room
 from core.scoping import NoLocation, get_scoped_or_404, location_for, scoped
 from tenants.models import MaintenanceTicket, TenantContract
+from users.otp import staff_otp_required
 
 from . import billing, income, payments
 from .forms import (
@@ -195,7 +195,7 @@ def public_logout(request):
 
 
 @require_POST
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def verify_payment(request, payment_id, action):
     """Approve or reject a payment from the invoice page (R-017)."""
     payment = get_scoped_or_404(
@@ -237,7 +237,7 @@ def verify_payment(request, payment_id, action):
     return redirect("invoice_detail", pk=invoice.pk)
 
 
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def invoice_list(request):
     """
     Halaman Daftar Semua Tagihan (Admin) - FIXED SECURITY
@@ -308,7 +308,7 @@ def invoice_list(request):
     return render(request, "finance/invoice_list.html", context)
 
 
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def invoice_detail(request, pk):
     """
     Halaman Detail Tagihan & Input Listrik (Admin)
@@ -396,7 +396,7 @@ def _render_invoice_detail(request, invoice, *, form=None, reject_error="", stat
     return render(request, "finance/invoice_detail.html", context, status=status)
 
 
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def operation_list(request):
     """
     Halaman Daftar Biaya Operasional
@@ -433,7 +433,7 @@ def operation_list(request):
     return render(request, "finance/operation_list.html", context)
 
 
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def operation_create(request):
     """
     Form Tambah Biaya Baru
@@ -477,7 +477,7 @@ def operation_create(request):
     )
 
 
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def operation_update(request, pk):
     """
     Form Edit Biaya Operasional (B-CRUD-02)
@@ -504,7 +504,7 @@ def operation_update(request, pk):
 
 
 @require_POST
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def operation_delete(request, pk):
     """
     Hapus Biaya Operasional (B-CRUD-02)
@@ -523,7 +523,7 @@ def operation_delete(request, pk):
     return redirect("operation_list")
 
 
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def print_receipt(request, pk):
     """
     Halaman Cetak Kwitansi (Hanya untuk yang LUNAS)
@@ -599,7 +599,7 @@ def public_report_list(request):
     )
 
 
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def admin_ticket_list(request):
     """
     Daftar Laporan Kerusakan (Dengan Filter Status & Kamar)
@@ -642,7 +642,7 @@ def admin_ticket_list(request):
     return render(request, "finance/ticket_list.html", context)
 
 
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def admin_ticket_update(request, pk):
     """
     Update Status Tiket & Catat Tanggal Selesai
@@ -731,7 +731,7 @@ def _report_scope(request):
     return form, year, user_loc if user_loc is not None else chosen
 
 
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def finance_report(request):
     """
     Dashboard Analisis Keuangan (Multi-Chart & Filter)
@@ -790,7 +790,7 @@ def finance_report(request):
     return render(request, "finance/report_dashboard.html", context)
 
 
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def export_finance_excel(request):
     """
     Export Excel Professional (.xlsx) dengan Multiple Sheets
@@ -935,7 +935,7 @@ def _resolve_simultaneous_location(
     return simultaneous_locations[0], simultaneous_locations
 
 
-@login_required(login_url="/accounts/login/")
+@staff_otp_required
 def issue_invoices(request):
     """Preview and issue monthly invoices for a simultaneous-billing location (R-014)."""
     location, simultaneous_locations = _resolve_simultaneous_location(request)

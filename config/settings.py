@@ -72,6 +72,9 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     # Third-party
     "axes",  # SEC-11: Login rate limiting
+    "django_otp",
+    "django_otp.plugins.otp_totp",
+    "django_otp.plugins.otp_static",
     # Project apps
     "users",
     "core",
@@ -87,6 +90,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django_otp.middleware.OTPMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "csp.middleware.CSPMiddleware",  # SEC-14: Content Security Policy
@@ -137,9 +141,12 @@ if DATABASE_URL:
 
 AUTHENTICATION_BACKENDS = [
     "django.contrib.auth.backends.ModelBackend",  # Default Django auth
-    # AxesMiddleware menangani rate limiting di level view/middleware,
-    # tidak perlu AxesStandaloneBackend di sini (kompatibilitas test client).
+    # AxesMiddleware handles rate limiting at the view/middleware level,
+    # so AxesStandaloneBackend is omitted for Django test Client.login compatibility.
 ]
+
+OTP_TOTP_ISSUER = "Evy Kost"
+OTP_TOTP_THROTTLE_FACTOR = 0  # django-axes handles rate limiting & lockout uniformly
 
 # Konfigurasi Axes
 AXES_FAILURE_LIMIT = 5  # Blokir setelah 5x gagal login
@@ -152,7 +159,7 @@ AXES_LOCKOUT_PARAMETERS = [["ip_address", "username"]]  # Lock per IP + username
 AXES_LOCKOUT_TEMPLATE = None  # Menggunakan default 403 (django menangani)
 AXES_VERBOSE = not DEBUG  # Log detail hanya di production
 
-# Silence axes.W003: kita sengaja pakai middleware-only approach
+# Silence axes.W003: middleware-only approach avoids Client.login(request=None) error
 SILENCED_SYSTEM_CHECKS = ["axes.W003"]
 
 # ──────────────────────────────────────────────

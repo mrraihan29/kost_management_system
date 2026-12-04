@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+
+{% block title %}Verifikasi 2 Langkah{% endblock %}
+
+{% block content %}
+<div class="mx-auto flex min-h-[calc(100vh-4rem)] max-w-md flex-col justify-center">
+  <section class="overflow-hidden rounded-surface bg-white shadow-surface">
+    <header class="sign-plate bg-enamel px-6 py-5 text-center text-white">
+      <p class="text-sm text-white/90">Evy Kost Management</p>
+      <h1 class="mt-0.5 text-2xl font-extrabold tracking-tight">Verifikasi 2 langkah</h1>
+    </header>
+
+    <div class="space-y-5 p-6">
+      <form method="post" action="" class="space-y-4">
+        {% csrf_token %}
+        {% if next_url %}
+          <input type="hidden" name="next" value="{{ next_url }}">
+        {% endif %}
+
+        {% if totp_error %}
+          {% include "partials/message.html" with tags="error" text=totp_error %}
+        {% endif %}
+
+        <div>
+          <label for="id_token" class="block text-sm font-semibold text-ink">Kode autentikator</label>
+          <p id="id_token-hint" class="mt-1 text-sm text-ink-soft">
+            Masukkan kode 6 digit dari aplikasi autentikator Anda.
+          </p>
+          <input
+            id="id_token"
+            name="token"
+            type="text"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            pattern="\d{6}"
+            maxlength="6"
+            placeholder="000000"
+            required
+            aria-describedby="{% if totp_error %}id_token-err {% endif %}id_token-hint"
+            {% if totp_error %}aria-invalid="true"{% endif %}
+            class="mt-1.5 block min-h-12 w-full rounded-control border-2 px-4 text-center font-mono text-xl font-bold tracking-[0.35em] text-ink tabular-nums placeholder:tracking-normal placeholder:font-sans placeholder:text-base placeholder:font-normal placeholder:text-ink-soft {% if totp_error %}border-late bg-white{% else %}border-outline bg-white hover:border-ink-soft{% endif %}"
+          >
+          {% if totp_error %}
+            <p id="id_token-err" class="mt-1.5 text-sm font-semibold text-late-heading">{{ totp_error }}</p>
+          {% endif %}
+        </div>
+
+        <button
+          type="submit"
+          class="inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-control bg-enamel px-5 font-bold text-white transition-colors hover:bg-enamel-deep"
+        >
+          Verifikasi
+        </button>
+      </form>
+
+      <details class="border-t border-rule pt-4" {% if backup_error %}open{% endif %}>
+        <summary class="inline-flex min-h-11 cursor-pointer items-center text-sm font-semibold text-enamel underline underline-offset-4 hover:text-enamel-deep">
+          Gunakan kode cadangan
+        </summary>
+        <form method="post" action="" class="mt-3 space-y-3">
+          {% csrf_token %}
+          {% if next_url %}
+            <input type="hidden" name="next" value="{{ next_url }}">
+          {% endif %}
+          <div>
+            <label for="id_backup_code" class="block text-sm font-semibold text-ink">Kode cadangan sekali pakai</label>
+            <p id="id_backup_code-hint" class="mt-1 text-sm text-ink-soft">
+              Setiap kode cadangan hanya dapat digunakan satu kali.
+            </p>
+            <input
+              id="id_backup_code"
+              name="backup_code"
+              type="text"
+              autocorrect="off"
+              autocapitalize="none"
+              spellcheck="false"
+              required
+              aria-describedby="{% if backup_error %}id_backup_code-err {% endif %}id_backup_code-hint"
+              {% if backup_error %}aria-invalid="true"{% endif %}
+              class="mt-1.5 block min-h-12 w-full rounded-control border-2 px-4 font-mono text-base text-ink {% if backup_error %}border-late bg-white{% else %}border-outline bg-white hover:border-ink-soft{% endif %}"
+            >
+            {% if backup_error %}
+              <p id="id_backup_code-err" class="mt-1.5 text-sm font-semibold text-late-heading">{{ backup_error }}</p>
+            {% endif %}
+          </div>
+          <button
+            type="submit"
+            class="inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-control bg-white px-5 font-bold text-enamel shadow-[inset_0_0_0_2px_#17409C] transition-colors hover:bg-porcelain"
+          >
+            Masuk dengan kode cadangan
+          </button>
+        </form>
+      </details>
+    </div>
+
+    <footer class="border-t border-rule px-6 py-4 text-center">
+      <form action="{% url 'logout' %}" method="post">
+        {% csrf_token %}
+        <button type="submit" class="inline-flex min-h-11 cursor-pointer items-center text-sm font-semibold text-enamel underline underline-offset-4 hover:text-enamel-deep">
+          Keluar dari akun
+        </button>
+      </form>
+    </footer>
+  </section>
+</div>
+{% endblock %}

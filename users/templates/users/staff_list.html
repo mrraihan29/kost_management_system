@@ -8,7 +8,7 @@
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
       <h1 class="text-2xl font-bold leading-tight text-ink">Kelola staff</h1>
-      <p class="mt-1 text-sm text-ink-soft">Manajemen akun admin penjaga kost.</p>
+      <p class="mt-1 text-sm text-ink-soft">Manajemen akun admin penjaga kost dan perangkat 2FA.</p>
     </div>
     {% include "partials/button.html" with label="Tambah staff" variant="primary" href=staff_add_url %}
   </div>
@@ -36,7 +36,7 @@
           </p>
         </div>
 
-        <div class="flex items-center justify-end">
+        <div class="flex flex-wrap items-center justify-end gap-2">
           <a
             href="{% url 'staff_edit' staff.pk %}"
             aria-label="Edit staff {{ staff.username }}"
@@ -44,6 +44,18 @@
           >
             Edit
           </a>
+          <form method="post" action="{% url 'staff_reset_otp' staff.pk %}">
+            {% csrf_token %}
+            <button
+              type="submit"
+              data-reset-otp-trigger
+              data-staff-username="{{ staff.username }}"
+              aria-label="Reset 2FA untuk {{ staff.username }}"
+              class="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-control px-3 text-sm font-semibold text-late underline underline-offset-4 hover:text-late-heading"
+            >
+              Reset 2FA
+            </button>
+          </form>
         </div>
       </li>
       {% endfor %}
@@ -54,4 +66,44 @@
     </div>
   {% endif %}
 </div>
+
+<dialog id="reset-otp-dialog" aria-labelledby="reset-otp-title" class="m-auto w-[min(calc(100%-2rem),26rem)] rounded-surface bg-white p-6 text-ink shadow-surface">
+  <h2 id="reset-otp-title" class="text-xl font-bold leading-snug text-ink">Reset 2FA staff?</h2>
+  <p id="reset-otp-summary" class="mt-2 text-base text-ink-soft"></p>
+  <form id="reset-otp-form" method="post" action="" class="mt-6 flex flex-wrap justify-end gap-3">
+    {% csrf_token %}
+    <button type="button" id="reset-otp-cancel" autofocus class="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-control bg-white px-5 font-bold text-enamel shadow-[inset_0_0_0_2px_#17409C] transition-colors hover:bg-porcelain">
+      Batal
+    </button>
+    <button type="submit" class="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-control bg-enamel px-5 font-bold text-white transition-colors hover:bg-enamel-deep">
+      Reset 2FA
+    </button>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+(function () {
+  const dialog = document.getElementById("reset-otp-dialog");
+  const form = document.getElementById("reset-otp-form");
+  const summary = document.getElementById("reset-otp-summary");
+  const cancelBtn = document.getElementById("reset-otp-cancel");
+  if (!dialog || !dialog.showModal || !form || !summary || !cancelBtn) return;
+
+  document.addEventListener("click", (event) => {
+    const trigger = event.target instanceof Element ? event.target.closest("[data-reset-otp-trigger]") : null;
+    if (!trigger) return;
+    const sourceForm = trigger.closest("form");
+    if (!sourceForm) return;
+    event.preventDefault();
+    const username = trigger.getAttribute("data-staff-username") || "staff ini";
+    summary.textContent = "Hapus perangkat autentikator dan kode cadangan milik " + username + "? Staff harus mendaftar ulang pada login berikutnya.";
+    form.setAttribute("action", sourceForm.getAttribute("action") || "");
+    dialog.showModal();
+  });
+
+  cancelBtn.addEventListener("click", () => dialog.close());
+})();
+</script>
 {% endblock %}

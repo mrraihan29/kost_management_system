@@ -9,3 +9,7 @@ from config.settings import *  # noqa: F403  (settings module re-export is the D
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
 MEDIA_ROOT = tempfile.mkdtemp(prefix="ekm-test-media-")  # pyright: ignore[reportConstantRedefinition]  (overriding settings is the point)
+STORAGES = {  # pyright: ignore[reportConstantRedefinition]  (overriding settings is the point)
+    **STORAGES,  # noqa: F405  (re-exported from config.settings)
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
